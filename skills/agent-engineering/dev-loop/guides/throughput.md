@@ -10,10 +10,28 @@ Start a lane only when all of these hold:
 
 - a ready task with written acceptance criteria and no open owner decision;
 - a write set that does not overlap a running lane;
-- a free build slot if it builds (Swift and Rust: one heavy build per writable build directory; start with one heavy slot per machine and raise it only after measuring);
+- sufficient memory headroom on the target machine if it builds (never hardcode "only 1 build per machine" — evaluate dynamically from total RAM, available memory/swap, and estimated build peak; serialize only on a shared writable build directory or when RAM headroom is tight; see section 1a);
 - review capacity for its result, and quota left after the reserve (section 6).
 
 No minimum lane count. Zero running lanes is a valid state when nothing meets the bar; say so in one line and stop. Never create a task to fill a slot. Never start a read-only audit only to refill a queue: rebuild the queue at most once per day, by updating one queue file, not by writing a new one.
+
+### 1a. Dynamic memory-based build concurrency (no fixed 1-build cap)
+
+Do not hardcode "only 1 heavy build per machine". Different machines have different memory budgets, and available RAM fluctuates with active editors, agents, simulators, and parallel builds.
+
+1. **Check the target machine's RAM, available memory, and Swap first:**
+   - Owner hosts span multiple memory tiers (**16 GB / 24 GB / 48 GB / 64 GB+**). Never apply a 16 GB ceiling to a 48 GB or 64 GB machine, and never assume a 16 GB machine can absorb multiple link steps without checking.
+   - Inspect live headroom before launching a build:
+     - **macOS:** `sysctl -n hw.memsize`, `memory_pressure`, `vm_stat`, `sysctl vm.swapusage` (and inside Orca, `orca diagnostics memory --json` for Orca and managed terminal footprints).
+     - **Linux:** `free -h` or `/proc/meminfo` (`MemTotal`, `MemAvailable`, `SwapTotal` / `SwapFree`).
+2. **Estimate peak memory of the target build:**
+   - **Heavy Rust workspace / `ld` or `lld` linking:** typically **~4–10 GB** peak (higher with full debuginfo, LTO, or uncapped `CARGO_BUILD_JOBS`).
+   - **Swift / Xcode / SwiftPM build:** typically **~2–4 GB** peak (higher with large module graphs or many parallel driver jobs).
+   - **JS/TS/Python lint/typecheck/tests:** usually **<1–2 GB**, though large monorepo `tsc`/bundler runs still count on 16 GB hosts.
+3. **Decide whether to run concurrently, serialize, or offload:**
+   - **Ample headroom:** When free/reclaimable RAM (minus OS reserve and already-running builds/agents) comfortably covers the estimated peak with low swap pressure, **run builds concurrently** in isolated worktrees/build directories.
+   - **Tight headroom or rising swap:** On smaller machines (e.g. 16 GB / 24 GB) or under active memory pressure, **serialize** heavy builds on that host (or bound per-build jobs such as `CARGO_BUILD_JOBS`), **or offload** the build lane to an idle / large-memory machine (such as **`ufo`**): in Orca, check `orca host list --json` and dispatch via `orca orchestration worker-start --on <server>` (or `orca worktree create --environment <server>`).
+   - **Shared writable build directory:** Regardless of RAM, avoid concurrent writes into the exact same Cargo `target/` or Swift `.build` / `DerivedData` directory (give each parallel lane its own worktree/build dir, or serialize builds sharing one writable build dir).
 
 ## 2. Close before you open
 

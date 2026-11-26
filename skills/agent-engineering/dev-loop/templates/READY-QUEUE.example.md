@@ -1,5 +1,5 @@
-# Ready queue (owner rule 2026-11-03: never leave lanes idle; run runs/refill.sh after every completion)
-Format: `- [ ] id | kind | model | what` ; `- [x]` done ; `- [B]` blocked (say by what). Swift items are ONE serial chain.
+# Ready queue (example; concurrency is a ceiling per guides/throughput.md)
+Format: `- [ ] id | kind | model | what` ; `- [x]` done ; `- [B]` blocked (say by what). Evaluate RAM/swap headroom before concurrent Swift/Rust builds (guides/throughput.md); serialize only on a shared build dir or tight RAM, or offload to an idle high-RAM host (e.g. ufo).
 
 - [ ] bridge-p0.3-5 | TS+Swift | codex luna / deepseek | after sol-bridge-review3 verdict: P0.3 contract module, P0.4 exporters, P0.5 Swift generator
 - [ ] bridge-k2-k5 | Swift (kkrpc) | opus-level or deepseek+sol | policy, async handler, shutdown; serial, after K1 (done)

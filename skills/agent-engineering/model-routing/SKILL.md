@@ -82,11 +82,13 @@ Give the worker the task, inputs, boundaries, acceptance checks, and report form
 
 Verify the resulting artifact against acceptance. Self-written tests and a worker's claim alone do not establish correctness. Choose independent review when consequences warrant it, and follow the user's existing review rules.
 
-Three routing guards (owner decision 2026-11-16, details in the `dev-loop` skill's `guides/throughput.md`):
+Three routing guards (owner decision 2026-11-16, details in the `dev-loop` skill's `guides/throughput.md`), plus runtime and host-memory placement rules:
 
 - **Reserve:** keep about 20% of each provider's quota for independent reviews, hard debugging and release gates; check each provider's own remaining quota, never compare percentages across providers.
 - **Stop repeats:** the same error fingerprint twice without new evidence means stop, record the hypothesis, then change the approach or escalate one tier. Escalating is a routing event: record it.
 - **Do not switch the model of a running session** to change roles; hand off through files (plan, review report) to a session on the right model, so neither session loses its cache.
+- **Runtime boundary (Orca vs non-Orca):** inside Orca (`ORCA_*` session env or `orca status --json` active), dispatch and manage workers exclusively through Orca native mechanisms (`orca worktree create`, `orca orchestration`, `orca terminal`) and **forbid** starting `hc` (`herdr-core`). Use `hc` only in standalone harnesses without Orca.
+- **Dynamic memory-based build placement:** never hardcode "1 build per machine". Before routing a build/compile lane, check the target host's total RAM (e.g. 16G / 24G / 48G / 64G+), live available memory, and swap against the build's estimated peak (heavy Rust workspace/`ld` link ~4–10 GB; Swift ~2–4 GB). Run concurrently when headroom is ample; when tight, serialize on that host or offload to an idle / large-memory machine (such as `ufo`, e.g. `orca host list` + `orca orchestration worker-start --on <server>`).
 
 Write one ledger record after verification, including partial/failed outcomes. Do not turn unknown measurements into zeros or guesses. Preserve older records and use a stable record ID or idempotency marker to avoid duplicate writes. Read back the write.
 

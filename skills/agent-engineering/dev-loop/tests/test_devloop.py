@@ -115,12 +115,20 @@ class DevLoopTests(unittest.TestCase):
             d = self.root / "skills" / name
             d.mkdir(parents=True)
             (d / "SKILL.md").write_text(f"---\nname: {name}\n---\nbody")
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        for cli in ("orca", "hc"):
+            exe = bin_dir / cli
+            exe.write_text("#!/bin/sh\nexit 0\n")
+            exe.chmod(0o755)
         before = set(self.root.rglob("*"))
-        result = devloop.discover(self.project, roots=[self.root / "skills"], home=self.home, env={"PATH": ""})
+        result = devloop.discover(self.project, roots=[self.root / "skills"], home=self.home, env={"PATH": str(bin_dir)})
         names = {s["name"]: s["categories"] for s in result["skills"]}
         self.assertIn("spec", names["openspec-propose"])
         self.assertIn("review", names["code-review"])
         self.assertNotIn("unrelated-thing", names)
+        self.assertIn("orca", result["clis"])
+        self.assertIn("hc", result["clis"])
         self.assertEqual(before, set(self.root.rglob("*")))
 
     def test_preflight_wakes_only_on_change_or_problem(self):

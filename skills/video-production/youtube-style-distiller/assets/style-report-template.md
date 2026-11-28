@@ -44,6 +44,11 @@ Structural bans: <list>
 ## 9. Visual and editing
 <only if the video pass ran; otherwise write "Not analysed: no video input approved.">
 
+### Keyframes
+One row per sampled video; each frame links to `keyframes/<video_id>-<role>.jpg` (relative to this report).
+- `<video_id>` `<mm:ss>`–`<mm:ss>`: `<what the frame shows>`
+  ![<role> · <video_id> @ <mm:ss>](keyframes/<video_id>-<role>.jpg)
+
 ## Limits
 - Sample size and eras covered; topics not covered.
 - Dimensions not analysed, and why.

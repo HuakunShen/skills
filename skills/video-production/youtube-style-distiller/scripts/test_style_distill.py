@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Behavioral checks for caption cleaning, sampling, style statistics, ban-check and blind scoring."""
+import contextlib
+import io
 import json
 import random
 import tempfile
@@ -168,6 +170,56 @@ class BlindTests(unittest.TestCase):
     def test_binomial_tail(self):
         self.assertAlmostEqual(sd.binomial_tail(4, 4), 1 / 16)
         self.assertAlmostEqual(sd.binomial_tail(0, 4), 1.0)
+
+
+PLAN = ["intro=2", "layout=60", "broll=125.5", "transition=200", "outro=540"]
+
+
+class KeyframeTests(unittest.TestCase):
+    def test_ffmpeg_command_seeks_before_input_and_grabs_one_jpeg_frame(self):
+        cmd = sd.keyframe_command(Path("v.mp4"), 12.5, Path("keyframes/abc-intro.jpg"))
+        self.assertEqual(cmd, ["ffmpeg", "-y", "-ss", "12.500", "-i", "v.mp4", "-frames:v", "1", "-q:v", "3",
+                               "keyframes/abc-intro.jpg"])
+
+    def test_plan_rejects_unknown_duplicate_negative_and_out_of_range_counts(self):
+        bad = [["hook=1", "layout=2", "broll=3", "outro=4"],
+               ["intro=1", "intro=2", "layout=3", "outro=4"],
+               ["intro=-1", "layout=2", "broll=3", "outro=4"],
+               ["intro=1", "layout=2", "outro=4"],
+               ["intro=1", "layout=2", "broll=3", "transition=4", "outro=5", "intro=6", "layout=7"]]
+        for specs in bad:
+            with self.subTest(specs=specs):
+                with self.assertRaises(ValueError):
+                    sd.parse_keyframe_plan(specs)
+        self.assertEqual(len(sd.parse_keyframe_plan(PLAN)), 5)
+
+    def test_markdown_links_are_relative_to_report_dir(self):
+        plan = sd.parse_keyframe_plan(PLAN[:4])
+        md = sd.keyframe_markdown("abc_12-X", plan, Path("/run/keyframes"), Path("/run"))
+        self.assertEqual(md.splitlines()[0], "![intro · abc_12-X @ 0:02](keyframes/abc_12-X-intro.jpg)")
+        self.assertIn("![transition · abc_12-X @ 3:20](keyframes/abc_12-X-transition.jpg)", md)
+        self.assertNotIn("/run/", md)
+
+    def test_dry_run_prints_one_command_per_frame_without_writing_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "keyframes"
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                sd.main(["keyframes", "--video", "v.mp4", "--video-id", "abc", "--at", "intro=2",
+                         "--at", "layout=60", "--at", "broll=125.5", "--at", "transition=200", "--at", "outro=540",
+                         "--out-dir", str(out_dir), "--report-dir", tmp, "--dry-run"])
+            lines = buffer.getvalue().splitlines()
+            commands = [l for l in lines if l.startswith("ffmpeg ")]
+            self.assertEqual(len(commands), 5)
+            self.assertIn("-ss 125.500 -i v.mp4 -frames:v 1 -q:v 3", commands[2])
+            self.assertTrue(commands[0].endswith("abc-intro.jpg"))
+            self.assertIn("![outro · abc @ 9:00](keyframes/abc-outro.jpg)", lines)
+            self.assertEqual(list(out_dir.glob("*.jpg")), [])
+
+    def test_cli_rejects_unsafe_video_id(self):
+        with self.assertRaises(SystemExit):
+            sd.main(["keyframes", "--video", "v.mp4", "--video-id", "../x", "--at", "intro=1",
+                     "--at", "layout=2", "--at", "broll=3", "--at", "outro=4", "--dry-run"])
 
 
 if __name__ == "__main__":

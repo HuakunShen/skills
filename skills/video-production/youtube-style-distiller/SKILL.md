@@ -32,14 +32,14 @@ The skill is creator-agnostic. Every subject-specific fact comes from the run's 
 | 3. Captions | Fetch captions with the host's tools, then `python3 scripts/style_distill.py clean <files...> --out segments.jsonl [--ad-patterns custom.json]`. | `segments.jsonl` with `ad_candidate` and `stt_loop_collapsed` flags |
 | 4. Quantify | `python3 scripts/style_distill.py stats --segments segments.jsonl --stopwords assets/stopwords.json --min-videos 3 --out stats.json` | sentence rhythm, question/exclamation rates, recurring phrases, opening hooks |
 | 5. Qualitative read | Read a sample of segments per topic and per era. Fill the dimensions in [style-dimensions.md](references/style-dimensions.md), each with citations. | draft findings |
-| 6. Video (optional, gated) | Only if approved: run the multimodal pass in [multimodal-video.md](references/multimodal-video.md) on the sampled videos, validating each record against `assets/video-observation.schema.json`. | `video-observations/*.json` |
+| 6. Video (optional, gated) | Only if approved: run the multimodal pass in [multimodal-video.md](references/multimodal-video.md) on the sampled videos, validating each record against `assets/video-observation.schema.json`. Then extract 4–6 keyframes per video (intro, layout, B-roll, transition, outro) with the `keyframes` subcommand. | `video-observations/*.json`, `keyframes/<video_id>-<role>.jpg` |
 | 7. Write deliverables | Fill [style-report-template.md](assets/style-report-template.md) → `style-report.md`. Fill [persona-prompt-template.md](assets/persona-prompt-template.md) → `persona-prompt.md`. | both deliverables |
 | 8. Self-check | `python3 scripts/style_distill.py ban-check persona-prompt-sample.md` and check every quote against `segments.jsonl`. | zero unexplained hits |
 | 9. Blind eval | Generate N scripts from the persona, mix with N real excerpts, run `blind-pack`, collect blind guesses, run `blind-score`. Iterate on the prompt until accuracy is near chance. | `blind/` results appended to the report |
 
 ## Commands
 
-All commands run from the skill directory, or with the absolute path to `scripts/style_distill.py`. Python 3.9+ stdlib only.
+All commands run from the skill directory, or with the absolute path to `scripts/style_distill.py`. Python 3.9+ stdlib only; the `keyframes` command also needs `ffmpeg` on PATH.
 
 ```bash
 python3 scripts/style_distill.py sample --manifest manifest.jsonl -n 30 --seed 7 --out sample.jsonl
@@ -48,6 +48,9 @@ python3 scripts/style_distill.py stats --segments segments.jsonl --out stats.jso
 python3 scripts/style_distill.py ban-check draft.md            # exit 1 on hits
 python3 scripts/style_distill.py blind-pack --items items.jsonl --seed 7 --out-dir blind/
 python3 scripts/style_distill.py blind-score --key blind/key.json --answers answers.jsonl
+python3 scripts/style_distill.py keyframes --video videos/<video_id>.mp4 --video-id <video_id> \
+  --at intro=2 --at layout=60 --at broll=125.5 --at transition=200 --at outro=540 \
+  --out-dir keyframes --report-dir .                             # needs ffmpeg; 4-6 frames
 ```
 
 Run tests: `python3 -m unittest discover -s scripts -p 'test_*.py'`.

@@ -8,6 +8,7 @@ Subcommands:
   ban-check   scan text against a Never-say rule file and report matches with line/column
   blind-pack  shuffle labelled excerpts into an opaque blind set plus a separate key
   blind-score score a blind guess file against the key with an exact binomial test
+  keyframes   extract 4-6 representative JPEG frames with ffmpeg and print relative markdown image links
 """
 from __future__ import annotations
 
@@ -15,12 +16,19 @@ import argparse
 from collections import Counter, defaultdict
 import json
 import math
+import os
 from pathlib import Path
 import random
 import re
+import shlex
+import shutil
+import subprocess
 import sys
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
+KEYFRAME_ROLES = ("intro", "layout", "broll", "transition", "outro")
+KEYFRAME_COUNT = (4, 6)
+VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 TIME_RE = re.compile(r"^\s*((?:\d+:)?\d{1,2}:\d{2}[,.]\d{1,3})\s+-->\s+((?:\d+:)?\d{1,2}:\d{2}[,.]\d{1,3})")
 TAG_RE = re.compile(r"<[^>]+>")
 BRACKET_RE = re.compile(r"\[[^\]\n]{1,30}\]|\([^)\n]{1,30}\)")
@@ -242,6 +250,60 @@ def binomial_tail(correct: int, n: int) -> float:
     return sum(math.comb(n, k) for k in range(correct, n + 1)) / 2 ** n
 
 
+def parse_keyframe_plan(specs: list[str]) -> list[tuple[str, float]]:
+    """Parse repeated ROLE=SECONDS arguments; enforce known roles, unique roles, 4-6 frames, non-negative times."""
+    plan: list[tuple[str, float]] = []
+    for spec in specs:
+        role, sep, raw = spec.partition("=")
+        if not sep or role not in KEYFRAME_ROLES:
+            raise ValueError(f"--at expects ROLE=SECONDS with ROLE in {', '.join(KEYFRAME_ROLES)}; got {spec!r}")
+        seconds = float(raw)
+        if seconds < 0:
+            raise ValueError(f"timestamp must be >= 0; got {spec!r}")
+        plan.append((role, seconds))
+    roles = [role for role, _ in plan]
+    if len(set(roles)) != len(roles):
+        raise ValueError("each role may be given once")
+    low, high = KEYFRAME_COUNT
+    if not low <= len(plan) <= high:
+        raise ValueError(f"choose {low}-{high} keyframes; got {len(plan)}")
+    return plan
+
+
+def keyframe_command(video: Path, seconds: float, out: Path) -> list[str]:
+    """One ffmpeg call per keyframe: input-side seek, one frame, JPEG quality 3."""
+    return ["ffmpeg", "-y", "-ss", f"{seconds:.3f}", "-i", str(video), "-frames:v", "1", "-q:v", "3", str(out)]
+
+
+def mmss(seconds: float) -> str:
+    whole = int(seconds)
+    return f"{whole // 60}:{whole % 60:02d}"
+
+
+def keyframe_markdown(video_id: str, plan: list[tuple[str, float]], out_dir: Path, report_dir: Path) -> str:
+    """Relative image links from the report directory, so the report renders wherever the run folder moves."""
+    lines = []
+    for role, seconds in plan:
+        out = out_dir / f"{video_id}-{role}.jpg"
+        link = Path(os.path.relpath(out, report_dir)).as_posix()
+        lines.append(f"![{role} · {video_id} @ {mmss(seconds)}]({link})")
+    return "\n".join(lines) + "\n"
+
+
+def run_keyframes(video: Path, video_id: str, plan: list[tuple[str, float]], out_dir: Path, report_dir: Path,
+                  dry_run: bool) -> str:
+    if not dry_run and shutil.which("ffmpeg") is None:
+        raise SystemExit("ffmpeg not found on PATH")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for role, seconds in plan:
+        cmd = keyframe_command(video, seconds, out_dir / f"{video_id}-{role}.jpg")
+        if dry_run:
+            print(shlex.join(cmd))
+        else:
+            subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return keyframe_markdown(video_id, plan, out_dir, report_dir)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -276,6 +338,16 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("blind-score", help="score guesses against the blind key")
     p.add_argument("--key", required=True, type=Path)
     p.add_argument("--answers", required=True, type=Path, help="JSONL with {id, guess}")
+
+    p = sub.add_parser("keyframes", help="extract 4-6 keyframe JPEGs with ffmpeg; print markdown image links")
+    p.add_argument("--video", required=True, type=Path, help="local mp4 (video pass must be approved)")
+    p.add_argument("--video-id", required=True, help="letters, digits, '-' or '_'; used in file names")
+    p.add_argument("--at", action="append", required=True, metavar="ROLE=SECONDS",
+                   help=f"repeat 4-6 times; roles: {', '.join(KEYFRAME_ROLES)}")
+    p.add_argument("--out-dir", type=Path, default=Path("keyframes"))
+    p.add_argument("--report-dir", type=Path, default=Path("."),
+                   help="directory holding style-report.md; links are relative to it")
+    p.add_argument("--dry-run", action="store_true", help="print the ffmpeg commands without running them")
 
     args = parser.parse_args(argv)
     if args.cmd == "clean":
@@ -328,6 +400,15 @@ def main(argv: list[str] | None = None) -> int:
                   "p_value_one_sided": round(binomial_tail(correct, n), 4) if n else None,
                   "missing_or_unknown_ids": len(answers) - n}
         print(json.dumps(report, ensure_ascii=False, indent=2))
+    elif args.cmd == "keyframes":
+        if not VIDEO_ID_RE.match(args.video_id):
+            parser.error("--video-id may contain only letters, digits, '-' and '_'")
+        try:
+            plan = parse_keyframe_plan(args.at)
+        except ValueError as exc:
+            parser.error(str(exc))
+        markdown = run_keyframes(args.video, args.video_id, plan, args.out_dir, args.report_dir, args.dry_run)
+        print(markdown, end="")
     return 0
 
 

@@ -10,7 +10,7 @@ This skill defines **what each stage must produce and when it may exit**. It doe
 | design | Spec or design with goal, non-goals, mechanism, failure modes, limits, weakest point | Owner-only decisions resolved | OpenSpec, spec-kit, superpowers brainstorming, plain `docs/plans` |
 | plan (inside design/slice) | Executable plan: tasks, write sets, tests, order | A fresh executor could run it verbatim | superpowers writing-plans, OpenSpec tasks, plain markdown |
 | design_review | Independent verdict + findings handled | No open P1 | codex/other CLI, review skill, another model |
-| slice | Lanes with briefs and disjoint write sets | Register updated | worktree skill, `git worktree`, a multiplexer |
+| slice | Lanes with briefs and disjoint write sets | Register updated | Inside Orca: `orca worktree create` / `orca orchestration`; outside Orca: `worktree` skill, `git worktree`, `hc` |
 | implement | Commits on the lane branch with RED/GREEN log | Negative control shown | TDD skill, executing-plans, any agent CLI |
 | verify | Evidence of real behavior + not-run list | Claims match evidence | project test commands |
 | code_review | Verdict + findings handled | No open P0/P1 or round limit reached | as design_review |

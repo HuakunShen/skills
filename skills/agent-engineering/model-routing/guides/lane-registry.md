@@ -34,19 +34,24 @@ After a context compaction the orchestrator re-reads FOCUS.md and WORK-REGISTER 
 
 ## 6. Live workers (trial only)
 
-`hc run` + `hc send`/`hc wait` (or herdr `agent start`/`agent prompt`) for review-fix-recheck chains. Needs: a per-prompt result file, a hand-off at about 400k tokens, a clean restart path, and visibility in `hc ls`. First independent reviews and final gates stay fresh. Compare against a resumed lane on the same task before adopting.
+Choose the live-worker runtime from the outer environment; never launch `hc` inside Orca:
+
+- **Inside Orca:** use native Orca mechanisms (`orca worktree create` / `orca agent launch` for handoffs, `orca orchestration worker-start` / `send` / `worker-list` for supervised lanes and remote offloading, `orca terminal create` + `orca terminal wait` for command waits). Do **not** start `hc` (`herdr-core`) inside Orca.
+- **Outside Orca (standalone non-Orca harnesses only):** `hc run` + `hc send`/`hc wait` (or `herdr` `agent start`/`agent prompt`) for review-fix-recheck chains. Needs: a per-prompt result file, a hand-off at about 400k tokens, a clean restart path, and visibility in `hc ls`.
+
+First independent reviews and final gates stay fresh. Compare against a resumed lane on the same task before adopting.
 
 ## 7. Token accounting corrections (2026-11-15)
 
 - Codex's printed `tokens used` is **session-cumulative**, not per run (xross test: 30,947 fresh, then 31,909 and 32,920 after two one-line resumes). Store it as `tokens_session`; `tokens_last_run` is the difference from the previous value; never sum the printed figures.
 - The printed figure does not show cached re-sends. Three days of rollout logs (`~/.codex/sessions/**/rollout-*.jsonl`, `token_count` events) gave 3,951M input tokens, 99% cached, and 35% of all input followed an empty `write_stdin` poll of a running command. For real cost read `total_token_usage` (`input_tokens`, `cached_input_tokens`, `output_tokens`) from the rollout file, and record the number of model calls and peak context.
 - Fresh-start floor measured: xross luna 30.9k, kunkun terra 28.8k, opencode luna about 25.8k non-cached.
-- Brief rule that follows: never poll a running command more often than every 60 s; prefer one blocking call, or end the run and let the orchestrator wait with `hc wait` and resume with the result tail.
+- Brief rule that follows: never poll a running command more often than every 60 s; prefer one blocking call, or end the run and let the orchestrator wait (`orca terminal wait` / Orca wakeup inside Orca; `hc wait` only outside Orca) and resume with the result tail.
 
 ## 8. Waiting and hand-off rules agreed with the xross and kunkun orchestrators (2026-11-15)
 
 - **Waiting.** Every lane brief carries: "never poll a running command more often than every 60 s; prefer one blocking foreground call with a long timeout". Both projects added it on 2026-11-15; whether lanes obey it is not yet measured. Check by re-running the rollout statistics (share of input after empty `write_stdin` polls; it was 35%).
-- **Split runs only for verification lanes.** A lane that only runs a given script and returns counts may end after starting it; the orchestrator runs the command (`hc run`, `hc wait` costs no model tokens) and resumes with the result tail. Do not split implement lanes: RED-to-GREEN work iterates, so each build would become another resume over the whole context, and cheap models already stop early. Sandboxed tests that break under the hc environment run outside hc.
+- **Split runs only for verification lanes.** A lane that only runs a given script and returns counts may end after starting it; the orchestrator runs the command (`orca terminal create` + `orca terminal wait` inside Orca; `hc run` + `hc wait` only in non-Orca harnesses — waiting costs no model tokens) and resumes with the result tail. Do not split implement lanes: RED-to-GREEN work iterates, so each build would become another resume over the whole context, and cheap models already stop early. Sandboxed tests that break under the terminal/`hc` environment run outside it.
 - **Hand-off between layers, not mid-layer.** At about 200k context, and only after a GREEN checkpoint the orchestrator has committed, start a fresh lane. The hand-off must carry the open-finding list and the exact test commands (lane writes HANDOFF.md, the orchestrator's next-layer brief is built from it). The new registry row gets a new lane name with `parent` set to the old lane. This is a trial, not yet a rule: fresh start costs about 26-31k tokens and loses what the session learned; long resumed sessions cost more per call and showed more stalls in xross (not measured as quality).
 - **Reviewers** stay fresh for the first independent review and the final gate.
 - **opencode** blocks until a command ends, so no poll pattern was seen there; usage is in `~/.local/share/opencode/opencode.db` and in `opencode run --format json` step-finish parts (not yet analysed).

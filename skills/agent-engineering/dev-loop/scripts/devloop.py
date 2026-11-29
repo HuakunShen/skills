@@ -28,7 +28,7 @@ CATEGORIES = {
     "debug": ("debug", "root-cause"),
     "orchestration": ("subagent", "orchestrat", "parallel", "dispatch"),
 }
-KNOWN_CLIS = ("openspec", "codex", "opencode", "claude", "gh", "herdr", "git")
+KNOWN_CLIS = ("orca", "openspec", "codex", "opencode", "claude", "gh", "hc", "herdr", "git")
 LOCAL_KINDS = {"file", "dir", "text"}
 DEFAULT_LAYOUT = {
     "decisions": "docs/decisions",

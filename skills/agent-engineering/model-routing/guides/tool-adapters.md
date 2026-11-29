@@ -17,6 +17,12 @@ For shell wrappers, use an argv array or correct shell quoting. Check documented
 
 ### Harness-specific adapter notes
 
+- **Orca runtime (when inside Orca):**
+  - **Detection:** `ORCA_CLI_COMMAND`, `ORCA_AGENT_SESSION_ID`, `ORCA_TERMINAL_HANDLE`, `ORCA_STRUCTURED_SESSION`, or `orca status --json` active.
+  - **Dispatch & waits:** Always use Orca native primitives — `orca worktree create` / `orca agent launch` (handoffs), `orca orchestration worker-start` / `send` / `worker-read` / `worker-stop` (supervised lanes and remote offloading via `--on <server>`), and `orca terminal create` / `wait` (shell and build commands). **Never** launch `hc` (`herdr-core`) inside Orca.
+  - **Memory & host routing:** Check `orca diagnostics memory --json` and host RAM/swap (`16G/24G/48G/64G+`) before concurrent builds; offload heavy builds to idle/high-RAM targets (e.g. `ufo`) via `orca host list` + `--on <server>` when local headroom is tight.
+- **Standalone non-Orca harnesses (`hc` / `herdr-core`):**
+  - Only when running **outside Orca**, `hc run` / `hc send` / `hc wait` may manage persistent named background CLI workers with `hc ls` tracking.
 - **Antigravity (`agy` / Antigravity IDE / App):**
   - **Native subagents:** Dispatched via `invoke_subagent` (with `TypeName`, `Role`, `Prompt`, and `Workspace: inherit | branch | share`). Subagents run in the background; reactive wakeups notify the orchestrator without active polling. Dynamic agent types can be defined on-the-fly with `define_subagent`.
   - **CLI / headless workers:** Launched via `agy run` or shell commands within the terminal sandbox. Workspace boundaries and sandbox permissions (`BypassSandbox: false` default) apply strictly.

@@ -1,6 +1,8 @@
-# Visible background workers with hc (herdr-core)
+# Visible background workers with hc (herdr-core, non-Orca only)
 
-Use this when the user's config names `hc` as the worker runtime, or when workers started with `opencode`, `codex` or `claude` in the background cannot be listed. `hc` keeps each worker in a persistent terminal the user can list, read, attach to and stop. It is not herdr (the pane multiplexer); `hc --skill` prints its own manual. Checked against hc 0.1.17; run `hc --help` if a flag below is missing.
+> **Environment boundary (hard rule):** Use `hc` **only** in standalone harnesses outside Orca. If running **inside Orca** (`ORCA_CLI_COMMAND`, `ORCA_AGENT_SESSION_ID`, `ORCA_TERMINAL_HANDLE`, `ORCA_STRUCTURED_SESSION`, or an Orca-managed workspace), **do NOT start new `hc` workers or `hc run` sessions** — use Orca native mechanisms (`orca worktree create`, `orca orchestration`, `orca terminal`) per [worker runtime](worker-runtime.md).
+
+Use this when running outside Orca, the user's config names `hc` as the worker runtime, or workers started with `opencode`, `codex` or `claude` in the background cannot be listed. `hc` keeps each worker in a persistent terminal the user can list, read, attach to and stop. It is not herdr (the pane multiplexer); `hc --skill` prints its own manual. Checked against hc 0.1.17; run `hc --help` if a flag below is missing.
 
 ## Why this exists
 
@@ -53,7 +55,7 @@ hc wait lane-a --timeout 86400; hc get lane-a
 
 ## When to start another lane
 
-Concurrency is a ceiling, not a floor (owner decision 2026-11-16, see [throughput](throughput.md); it replaces the earlier "keep the lanes full" target). Whenever a wait returns: verify and integrate that result first, then start another lane only if a ready task meets the bar in throughput section 1 (acceptance criteria, disjoint write set, free build slot, review capacity, quota above the reserve). "Blocked" is still judged per task (owner decision, lab, device, host), never per project, so one blocked area does not stop independent ready work. Keep the ready queue as one file (rows blocked on nothing) and pop from it; do not write a new queue file to refill slots.
+Concurrency is a ceiling, not a floor (owner decision 2026-11-16, see [throughput](throughput.md); it replaces the earlier "keep the lanes full" target). Whenever a wait returns: verify and integrate that result first, then start another lane only if a ready task meets the bar in throughput section 1 (acceptance criteria, disjoint write set, sufficient memory headroom for any build, review capacity, quota above the reserve). "Blocked" is still judged per task (owner decision, lab, device, host), never per project, so one blocked area does not stop independent ready work. Keep the ready queue as one file (rows blocked on nothing) and pop from it; do not write a new queue file to refill slots.
 
 ## See and manage
 

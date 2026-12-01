@@ -80,6 +80,12 @@ Standalone developer utilities.
 - `strip-ai-coauthors`: remove AI/agent co-author trailers from git commit history safely.
 - `ai-web-computer-use`: use Computer Use alone to operate logged-in ChatGPT, Gemini, and NotebookLM sessions, including generation and visible downloads.
 - `external-mobile-sdks`: resolve this Mac's Android/HarmonyOS SDKs and emulators through the Portable2TB external-disk symlink layer.
+### Product Research — `skills/product-research`
+
+Evidence-based market and product discovery from real users, competitors and public communities.
+
+- `mining-product-demand`: mine unmet needs across GitHub Issues, Reddit, forums and reviews; use available search/API/browser/crawler adapters, verify evidence and competitor status, reconcile the roadmap, and run recurring demand monitoring with persistent reports.
+
 ### Video Production — `skills/video-production`
 
 Create narrated videos and animated explainers, and distill creator styles.

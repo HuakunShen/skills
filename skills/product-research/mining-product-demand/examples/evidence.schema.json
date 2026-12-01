@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Product demand evidence",
+  "type": "object",
+  "required": [
+    "id",
+    "platform",
+    "url",
+    "source_type",
+    "collected_at",
+    "verification",
+    "evidence_type",
+    "problem",
+    "status"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "platform": {
+      "type": "string",
+      "minLength": 1
+    },
+    "url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "thread_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "author_ref": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Optional minimal platform-scoped public author reference, never a cross-platform identity."
+    },
+    "source_type": {
+      "enum": [
+        "post",
+        "comment",
+        "issue",
+        "discussion",
+        "review",
+        "forum",
+        "release",
+        "documentation",
+        "pricing",
+        "interview",
+        "other"
+      ]
+    },
+    "published_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updated_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "collected_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "checked_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "verification": {
+      "enum": [
+        "primary_read",
+        "secondary",
+        "snippet_only",
+        "inaccessible"
+      ]
+    },
+    "evidence_type": {
+      "enum": [
+        "firsthand_problem",
+        "firsthand_workaround",
+        "firsthand_purchase",
+        "feature_request",
+        "counterevidence",
+        "competitor_claim",
+        "announcement",
+        "other"
+      ]
+    },
+    "language": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "excerpt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Short exact excerpt only if verified and permitted."
+    },
+    "paraphrase": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "problem": {
+      "type": "string"
+    },
+    "segment": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "workaround": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "paid_signal": {
+      "enum": [
+        "observed_purchase",
+        "stated_budget",
+        "paid_workaround",
+        "bounty",
+        "none_observed",
+        "unknown"
+      ]
+    },
+    "engagement": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Snapshot of source-provided metrics; not a unique user count."
+    },
+    "status": {
+      "enum": [
+        "open",
+        "fixed_released",
+        "fixed_unreleased",
+        "rejected",
+        "duplicate",
+        "stale",
+        "unknown",
+        "not_applicable"
+      ]
+    },
+    "status_evidence_urls": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uri"
+      }
+    },
+    "duplicate_of": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "related_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "opportunity_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "collection_method": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "content_hash": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

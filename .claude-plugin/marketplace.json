@@ -83,6 +83,15 @@
         "./skills/video-production/animated-concept-explainer",
         "./skills/video-production/youtube-style-distiller"
       ]
+    },
+    {
+      "name": "product-research",
+      "description": "Evidence-based product discovery, voice-of-customer mining, competitor gaps, demand monitoring and recurring product research",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/product-research/mining-product-demand"
+      ]
     }
   ]
 }

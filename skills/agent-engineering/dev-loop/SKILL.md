@@ -38,10 +38,11 @@ Stage ids for patches: `intent record design design_review slice implement verif
 - **Design (when new or risky):** look at what exists first, then a plan with goal, non-goals, mechanism, failure modes, limits with numbers, lane breakdown with write sets, test plan. Note where it is weakest.
 - **Reuse context across related work.** Share common planning and review context across features; read changes and affected dependencies before reopening unchanged material. Use the [context reuse rules](guides/token-budget.md#reuse-context-before-reading-again) for freshness and batch boundaries.
 - **Review is configurable.** Which reviewer, how, how many rounds, and for which risk levels come from the config. See [review](guides/review.md).
-- **Lanes:** one branch, one worktree (or shared tree when work is related), one owner, one explicit write set. Independent lanes start together; two writers never share files.
+- **Lanes:** prefer batching related or low-coupling tasks in a shared project worktree/branch to preserve warm build caches and avoid one-worktree-per-task churn; split a separate branch/worktree only for conflicting parallel write sets, risky isolation, or cross-host builds. Independent parallel writers never share mutable files.
 - **Implement:** tests first and watch them fail; for a safeguard, break it once on purpose (negative control).
 - **Verify for real:** green tests are not "it works". Say what was not verified.
-- **Merge and close out:** local merge, then update register, decisions, follow-ups, backlog and journal in the same session. Push, release and publication stay with the owner unless the config says otherwise.
+- **Daily Dev Log & Evidence Report (Google Drive, never in Git):** at every milestone (implementation/real-device verification with populated screenshots or recordings, review `GO`, local merge, or blocker), incrementally record an atomic entry and copy all media assets into the synced Google Drive `Daily-Reports/YYYY-MM-DD/` HTML report (e.g., via `daily-evidence-report` `record_entry.py`, supporting an interactive lightbox carousel with `ArrowLeft`/`ArrowRight` navigation). Never commit daily dev-log reports, screenshots, or recordings into a Git repository.
+- **Merge and close out:** local merge, then update register, decisions, follow-ups, backlog, daily Drive evidence report, and journal in the same session. Push, release and publication stay with the owner unless the config says otherwise.
 
 ## 3. Capture every request; one session, many tasks
 

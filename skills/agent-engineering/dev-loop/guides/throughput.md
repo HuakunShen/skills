@@ -29,9 +29,9 @@ Do not hardcode "only 1 heavy build per machine". Different machines have differ
    - **Swift / Xcode / SwiftPM build:** typically **~2–4 GB** peak (higher with large module graphs or many parallel driver jobs).
    - **JS/TS/Python lint/typecheck/tests:** usually **<1–2 GB**, though large monorepo `tsc`/bundler runs still count on 16 GB hosts.
 3. **Decide whether to run concurrently, serialize, or offload:**
-   - **Ample headroom:** When free/reclaimable RAM (minus OS reserve and already-running builds/agents) comfortably covers the estimated peak with low swap pressure, **run builds concurrently** in isolated worktrees/build directories.
+   - **Ample headroom & batching:** Batch related or low-coupling tasks inside a shared project worktree with one combined build/test pass to preserve caches and avoid one-worktree-per-task churn. When truly disjoint parallel lanes exist and free/reclaimable RAM (minus OS reserve and already-running builds/agents) comfortably covers peak build memory with low swap pressure, **run builds concurrently** in isolated worktrees/build directories.
    - **Tight headroom or rising swap:** On smaller machines (e.g. 16 GB / 24 GB) or under active memory pressure, **serialize** heavy builds on that host (or bound per-build jobs such as `CARGO_BUILD_JOBS`), **or offload** the build lane to an idle / large-memory machine (such as **`ufo`**): in Orca, check `orca host list --json` and dispatch via `orca orchestration worker-start --on <server>` (or `orca worktree create --environment <server>`).
-   - **Shared writable build directory:** Regardless of RAM, avoid concurrent writes into the exact same Cargo `target/` or Swift `.build` / `DerivedData` directory (give each parallel lane its own worktree/build dir, or serialize builds sharing one writable build dir).
+   - **Shared writable build directory:** Regardless of RAM, avoid concurrent writes into the exact same Cargo `target/` or Swift `.build` / `DerivedData` directory (isolate per-build target dirs on external/data storage when running in parallel, or serialize builds sharing one writable build dir).
 
 ## 2. Close before you open
 

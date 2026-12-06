@@ -13,7 +13,7 @@ This skill defines **what each stage must produce and when it may exit**. It doe
 | design | Design with goal, non-goals, mechanism, failure modes, limits, conflicts table, weakest point | `baseline check` passes | OpenSpec, spec-kit, superpowers brainstorming, plain markdown |
 | design_review | Independent verdict + findings handled | No open P1 | subagent, CLI, web-chat reviewer, review skill |
 | decide | DEC files | Hard stops answered or their slices blocked | `devloop.py decision add` |
-| plan (`slice`) | Executable slice table: write sets, tests, order | A fresh executor could run it verbatim | superpowers writing-plans, OpenSpec tasks, plain markdown; worktrees via the host (`git worktree`, Orca inside Orca, `hc` outside) |
+| plan (`slice`) | Executable slice table: write sets, tests, order | A fresh executor could run it verbatim | superpowers writing-plans, OpenSpec tasks, plain markdown; worktrees via the configured Executor (`git worktree` by default; [adapters](adapters/README.md)) |
 | implement | Commits with RED/GREEN log; devlog per slice | Negative control shown | TDD skill, executing-plans, any agent CLI |
 | verify | Evidence of real behavior + not-run list | Level stated | project test commands, device runs |
 | code_review | Verdict + findings handled | No open P0/P1 or round limit reached | as design_review |

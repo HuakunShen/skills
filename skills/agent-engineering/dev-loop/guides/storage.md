@@ -73,11 +73,15 @@ A document without `type` is invisible to `baseline`, `req trace` and the decisi
 
 | File | Writer |
 |---|---|
-| A feature's `events/*.json` | Anyone, each event a new file, written once |
+| A feature's `events/*.json`: `slice`, `note`, `metric`, `blocked` events | Any executor, for its own slice; each event a new file, written once |
+| A feature's `stage`, `paused`, `resumed`, `abandoned`, `done` events | The coordinator only (one writer keeps the stage order independent of machine clocks) |
 | `feature.json`, `baseline.md`, `INDEX.md`, `TRACEABILITY.md`, `PRD.md` table of contents, `00-START-HERE.md`, `SYNC-CANARY.json` | The coordinator only. With `coordinator: "<host>"` in the config, the script refuses on other hosts (override with `--force` when the coordinator moved) |
-| `DEC-*.md`, `CR-*.md`, briefs | Created once by their author (exclusive create); accepted ones never edited |
+| `DEC-*.md` with `status: proposed` or `proposed-default`, `CR-*.md` with `status: proposed` | Any executor may create one (exclusive create) |
+| Accepting a DEC or CR (filling in the owner's answer, `status: accepted`), briefs | The coordinator; accepted ones are never edited again |
 | A slice's devlog | That slice's worker, in its own file |
 | REQ/US files, PRD prose, architecture pages | The coordinator |
+
+This is the one writer rule; every other page follows it. Event order comes from file names, which start with a UTC timestamp, so it depends on machine clocks: keep clocks synced (NTP), and remember that only the coordinator writes stage events, so the order that matters has one clock.
 
 Every script write goes to a temporary file in the same folder, then a rename. `feature status` refuses to overwrite a `feature.json` whose `seq` is higher than the number of events visible on this machine: the other machine's events have not arrived yet.
 

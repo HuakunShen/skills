@@ -41,7 +41,7 @@
     "reviewers": [
       {"id": "fresh", "kind": "subagent"},
       {"id": "cli-second", "kind": "cli", "command": ["<reviewer-cli>", "exec", "-s", "read-only", "-"], "use_for": ["protected_areas"]},
-      {"id": "web", "kind": "web-chat", "source_doc": "40-Research/reviewer-sessions.md", "notes": "session URL recorded in the drive only; opened with the built-in browser where the owner is logged in"}
+      {"id": "web", "kind": "web-chat", "source_doc": "40-Research/reviewer-sessions.md (private drive store; never a git-tracked path)", "notes": "session URL recorded in the drive only; opened with the built-in browser where the owner is logged in"}
     ],
     "round_limit": 3
   },

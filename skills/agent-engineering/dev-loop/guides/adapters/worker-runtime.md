@@ -1,5 +1,7 @@
 # Worker runtime: Orca vs hc (herdr-core)
 
+> Host adapter example. Read this only if your environment has this tool; the generic contract is in [trackers](../trackers.md).
+
 Choose the worker and background-process runtime from the environment you are running in. Never mix runtimes.
 
 ## 1. Detect the runtime environment first
@@ -31,12 +33,12 @@ Pick the Orca primitive that matches the job:
 | One-way handoff in an isolated worktree (only when write sets conflict or offloading builds) | `orca worktree create --name <name> --no-parent --agent <agent> --prompt "<brief>" --json` | Prefer `orca agent launch` / shared project worktrees for related or low-coupling tasks to avoid one-worktree-per-task churn; place new worktrees on external/data volumes per host disk policy. |
 | Supervised parallel workers, task DAGs, ask/reply, or remote host offloading | `orca orchestration worker-start` (`run-create`, `task-create`, `worker-list`, `worker-read`, `send`, `worker-stop`, `worker-release`) | Use `--environment local` for this machine, or `--on <server>` after `orca host list --json` to offload heavy work (e.g. to an idle large-RAM host). |
 | Background shell / build / test command + blocking wait | `orca terminal create --worktree active --title "<label>" --command "<cmd>" --json` + `orca terminal wait --terminal <handle> --for exit --timeout-ms <ms> --json` | Use `orca terminal list` / `read` / `send` / `close`; pass `--for tui-idle` for TUI prompts. |
-| Memory snapshot of Orca + managed terminals | `orca diagnostics memory --json` | Combine with OS memory/swap checks before concurrent heavy builds ([throughput](throughput.md)). |
+| Memory snapshot of Orca + managed terminals | `orca diagnostics memory --json` | Combine with OS memory/swap checks before concurrent heavy builds ([throughput](../throughput.md)). |
 
 Rules inside Orca:
 
 - Never write `until` / `sleep` polling loops; use `orca orchestration` wakeup/events or `orca terminal wait --for exit|tui-idle`.
-- In `reflect` ([reflect](reflect.md)), inspect live lanes via `orca orchestration worker-list`, `orca agent list --json`, `orca worktree ps`, and `orca terminal list --json` rather than `hc`.
+- In `reflect` ([reflect](../reflect.md)), inspect live lanes via `orca orchestration worker-list`, `orca agent list --json`, `orca worktree ps`, and `orca terminal list --json` rather than `hc`.
 - Never run `hc` to "double-wrap" a command or agent inside an Orca terminal.
 - Avoid spawning one worktree per small task: batch related or low-coupling work onto a shared project branch/worktree and verify together to keep build caches warm; reserve fresh isolated worktrees for truly conflicting parallel write sets or remote host builds (`--on <server>`).
 

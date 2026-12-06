@@ -82,7 +82,9 @@ Give the worker the task, inputs, boundaries, acceptance checks, and report form
 
 Verify the resulting artifact against acceptance. Self-written tests and a worker's claim alone do not establish correctness. Choose independent review when consequences warrant it, and follow the user's existing review rules.
 
-Three routing guards (owner decision 2026-11-16, details in the `dev-loop` skill's `guides/throughput.md`), plus runtime and host-memory placement rules:
+Concurrency rule (owner decision 2026-12-06, replacing the 2026-11-16 "concurrency is a ceiling" wording and any "keep lanes full / never idle" instruction; details in the `dev-loop` skill's `guides/throughput.md`): every slice that is ready and has acceptance criteria starts now, all in parallel, limited only by devices and quota; when nothing is ready, advance planning or review; never invent a task to fill capacity.
+
+Three routing guards (owner decision 2026-11-16, still in force), plus runtime and host-memory placement rules:
 
 - **Reserve:** keep about 20% of each provider's quota for independent reviews, hard debugging and release gates; check each provider's own remaining quota, never compare percentages across providers.
 - **Stop repeats:** the same error fingerprint twice without new evidence means stop, record the hypothesis, then change the approach or escalate one tier. Escalating is a routing event: record it.

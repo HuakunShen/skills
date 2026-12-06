@@ -464,3 +464,110 @@ class CliTests(V2Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewFixTests(V2Base):
+    """Regressions from the 2026-12-06 implementation review (P1-1, P2-1..P2-6, P3-1, P3-2, P3-6)."""
+
+    def two_decisions(self):
+        ctx = self.init()
+        a = devloop.decision_add(ctx, "A", decided_by="owner", stop="hard", status="accepted", area=["pairing"], now=NOW, rand="aaaa")["id"]
+        b = devloop.decision_add(ctx, "B", decided_by="owner", stop="hard", status="accepted", area=["pairing"], now=NOW, rand="bbbb")["id"]
+        fid = devloop.feature_new(ctx, "F", area=["pairing"], words="w", now=NOW, rand="ffff")["id"]
+        devloop.baseline(ctx, fid, now=NOW)
+        return ctx, a, b, fid
+
+    def design(self, ctx, fid, rows):
+        table = "| ID | Disposition | Reason |\n|---|---|---|\n" + "".join(f"| {r} |\n" for r in rows)
+        (ctx["areas"]["features"] / fid / "design.md").write_text(f"# D\n## Conflicts and supersessions\n{table}")
+
+    def test_id_mentioned_in_another_row_is_not_covered(self):
+        ctx, a, b, fid = self.two_decisions()
+        self.design(ctx, fid, [f"{b} | supersede by {a} | merged"])
+        result = devloop.baseline_check(ctx, fid)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["missing"], [a])
+        self.assertEqual(result["supersede_without_decision"], [b])
+
+    def test_reason_column_words_do_not_set_disposition(self):
+        ctx, a, b, fid = self.two_decisions()
+        self.design(ctx, fid, [f"{a} | keep | not superseded by anything newer", f"{b} | extend | keep it"])
+        self.assertTrue(devloop.baseline_check(ctx, fid)["ok"])
+        self.design(ctx, fid, [f"{a} | n/a | we will keep it", f"{b} | extend | x"])
+        self.assertEqual(devloop.baseline_check(ctx, fid)["undisposed"], [a])
+
+    def test_bom_header_is_read_and_headerless_files_reported(self):
+        ctx = self.init()
+        path = ctx["areas"]["decisions"] / "DEC-20261206-bom-0001.md"
+        path.write_text("﻿" + devloop.dump_front_matter({"type": "decision", "id": "DEC-20261206-bom-0001",
+                                                              "status": "accepted", "area": ["pairing"]}), encoding="utf-8")
+        (ctx["areas"]["decisions"] / "broken.md").write_text("---\ntitle: no type\n---\nx")
+        fid = devloop.feature_new(ctx, "F", area=["pairing"], words="w", now=NOW, rand="ffff")["id"]
+        self.assertIn("DEC-20261206-bom-0001", devloop.baseline(ctx, fid, now=NOW)["must"])
+        self.assertEqual(devloop.store_check(ctx, now=NOW)["headerless"], ["20-Decisions/broken.md"])
+
+    def test_status_is_read_only_off_coordinator(self):
+        self.config({"coordinator": "otherhost"})
+        ctx = self.init()
+        fid = devloop.feature_new(ctx, "F", words="w", now=NOW, rand="0001")["id"]
+        state = devloop.feature_status(ctx, fid)
+        self.assertFalse(state["cache_written"])
+        self.assertFalse((ctx["areas"]["features"] / fid / "feature.json").exists())
+        result = devloop.baseline(ctx, fid, now=NOW)
+        self.assertFalse(result["written"])
+
+    def test_proposed_superseder_does_not_retire_owner_decision(self):
+        ctx = self.init()
+        owner = devloop.decision_add(ctx, "Owner rule", decided_by="owner", status="accepted", now=NOW, rand="0001")["id"]
+        devloop.decision_add(ctx, "Agent idea", stop="soft", supersedes=[owner], now=NOW, rand="0002")
+        index = devloop.decision_index(ctx, now=NOW)
+        self.assertNotIn(owner, index["superseded"])
+        self.assertEqual(index["pending_supersession"][0]["target"], owner)
+        self.assertTrue(index["pending_supersession"][0]["overturns_owner_without_hard_stop"])
+
+    def test_turn_override_is_not_a_conflict_and_bad_store_override_fails(self):
+        self.config({"language": "zh"})
+        result = devloop.context(self.project, env=self.env, home=self.home, overrides={"language": "en"})
+        self.assertEqual(result["conflicts"], [])
+        with self.assertRaises(devloop.ConfigError):
+            devloop.context(self.project, env=self.env, home=self.home, overrides={"store": {"sync": {"pull": "git pull"}}})
+        with self.assertRaises(devloop.ConfigError):
+            devloop.context(self.project, env=self.env, home=self.home, overrides={"store": "notjson"})
+
+    def test_unknown_keys_are_reported(self):
+        self.config({"stroe": {}, "bogus_key": 1})
+        self.assertEqual(self.ctx()["unknown_keys"], ["bogus_key", "stroe"])
+
+    def test_free_text_memory_mentions_are_flagged(self):
+        mem = self.root / "MEMORY.md"
+        mem.write_text("- when using dev-loop, ask questions in Slack\n- unrelated\n- dev-loop reports in zh\n")
+        result = devloop.context(self.project, env=self.env, home=self.home, memory=[str(mem)])
+        self.assertEqual(result["memory"]["sources"][0]["free_text_mentions"], 2)
+
+    def test_feature_new_creates_reviews_dir(self):
+        ctx = self.init()
+        fid = devloop.feature_new(ctx, "F", words="w", now=NOW, rand="0001")["id"]
+        self.assertTrue((ctx["areas"]["features"] / fid / "reviews").is_dir())
+
+    def test_bad_inputs_give_json_errors_not_tracebacks(self):
+        ctx = self.init()
+        fid = devloop.feature_new(ctx, "F", words="w", now=NOW, rand="0001")["id"]
+        (ctx["areas"]["features"] / fid / "events" / "99999999T000000000000Z-x-0000.json").write_text("[1, 2]")
+        with self.assertRaises(devloop.ConfigError):
+            devloop.feature_status(ctx, fid, write=False)
+        (ctx["store_root"] / "legacy-index.jsonl").write_text("{not json\n")
+        with self.assertRaises(devloop.ConfigError):
+            devloop.collect_docs(ctx)
+
+    def test_cli_errors_exit_2_with_json(self):
+        p = ["--project", str(self.project)]
+        run = lambda *a: subprocess.run([sys.executable, str(SCRIPT), *a], capture_output=True, text=True,
+                                        env={"PATH": "/usr/bin:/bin", "HOME": str(self.home), "DEV_LOOP_HOST": "hosta"})
+        run("init-docs", *p)
+        fid = json.loads(run("feature", "new", *p, "--title", "F", "--words", "w").stdout)["id"]
+        for args in (("feature", "event", *p, fid, "--type", "metric", "--metric", "tokens=abc"),
+                     ("resolve", *p, "--set", "store=notjson")):
+            done = run(*args)
+            self.assertEqual(done.returncode, 2, done.stderr)
+            self.assertIn("error", json.loads(done.stderr))
+            self.assertNotIn("Traceback", done.stderr)

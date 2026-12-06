@@ -48,7 +48,7 @@ Body sections: question, options, recommendation, decision (the owner's words wh
 
 Rules:
 
-- **Never edit an accepted decision to change it.** Write a new DEC with `supersedes:`. `decision index` derives `superseded` and flags an item superseded by two decisions, or a `supersedes` pointing at an unknown id.
+- **Never edit an accepted decision to change it.** Write a new DEC with `supersedes:`. `decision index` derives `superseded` and flags an item superseded by two decisions, or a `supersedes` pointing at an unknown id. Only an **accepted** superseder retires the old decision; a proposed or proposed-default one is listed as *pending supersession*, and one that would overturn an owner decision without a hard stop is flagged.
 - **Write the DEC in the same turn** the owner answers. Memory is not a record.
 - **Decisions first, ADRs second.** An ADR, when a project publishes them, is the public projection of an architecture DEC; the DEC records `adr:`, the ADR records the DEC id. Where ADRs live is project config.
 - An agent decision that turns out wrong is superseded like any other; nothing is deleted.

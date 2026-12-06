@@ -61,4 +61,4 @@ The pipeline needs six kinds of help. Each is a contract; any tool that honors i
 | Publisher | `report/report.md` | report in the drive plus a shared page link | PR comment with the report |
 | Reviewer | fresh subagent | web-chat session plus a CLI reviewer for protected areas | CLI reviewer |
 
-Inside Orca, follow [worker runtime](worker-runtime.md): Orca's own worktrees, orchestration and terminals, never a second worker runtime.
+Host-specific command sheets for these mappings are in [adapters](adapters/README.md).

@@ -28,7 +28,7 @@ Do not hardcode "only 1 heavy build per machine". Different machines have differ
 1. **Check the target machine's RAM, available memory, and Swap first:**
    - Hosts span multiple memory tiers (**16 GB / 24 GB / 48 GB / 64 GB+**). Never apply a 16 GB ceiling to a 48 GB or 64 GB machine, and never assume a 16 GB machine can absorb multiple link steps without checking.
    - Inspect live headroom before launching a build:
-     - **macOS:** `sysctl -n hw.memsize`, `memory_pressure`, `vm_stat`, `sysctl vm.swapusage` (and inside Orca, `orca diagnostics memory --json` for Orca and managed terminal footprints).
+     - **macOS:** `sysctl -n hw.memsize`, `memory_pressure`, `vm_stat`, `sysctl vm.swapusage` (plus the host's own memory diagnostics, if it has any; see [adapters](adapters/README.md)).
      - **Linux:** `free -h` or `/proc/meminfo` (`MemTotal`, `MemAvailable`, `SwapTotal` / `SwapFree`).
 2. **Estimate peak memory of the target build:**
    - **Heavy Rust workspace / `ld` or `lld` linking:** typically **~4–10 GB** peak (higher with full debuginfo, LTO, or uncapped `CARGO_BUILD_JOBS`).
@@ -36,7 +36,7 @@ Do not hardcode "only 1 heavy build per machine". Different machines have differ
    - **JS/TS/Python lint/typecheck/tests:** usually **<1–2 GB**, though large monorepo `tsc`/bundler runs still count on 16 GB hosts.
 3. **Decide whether to run concurrently, serialize, or offload:**
    - **Ample headroom & batching:** Batch related or low-coupling tasks inside a shared project worktree with one combined build/test pass to preserve caches and avoid one-worktree-per-task churn. When truly disjoint parallel lanes exist and free/reclaimable RAM (minus OS reserve and already-running builds/agents) comfortably covers peak build memory with low swap pressure, **run builds concurrently** in isolated worktrees/build directories.
-   - **Tight headroom or rising swap:** On smaller machines (e.g. 16 GB / 24 GB) or under active memory pressure, **serialize** heavy builds on that host (or bound per-build jobs such as `CARGO_BUILD_JOBS`), **or offload** the build lane to an idle large-memory machine: in Orca, check `orca host list --json` and dispatch via `orca orchestration worker-start --on <server>` (or `orca worktree create --environment <server>`); elsewhere, use whatever remote executor the config names.
+   - **Tight headroom or rising swap:** On smaller machines (e.g. 16 GB / 24 GB) or under active memory pressure, **serialize** heavy builds on that host (or bound per-build jobs such as `CARGO_BUILD_JOBS`), **or offload** the build lane to an idle large-memory machine through the configured Executor's remote placement ([adapters](adapters/README.md) has examples).
    - **Shared writable build directory:** Regardless of RAM, avoid concurrent writes into the exact same Cargo `target/` or Swift `.build` / `DerivedData` directory (isolate per-build target dirs on external/data storage when running in parallel, or serialize builds sharing one writable build dir).
 
 ## 2. Close before you open

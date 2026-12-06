@@ -15,7 +15,7 @@ It reads the v1 intake log (rows not `done`, `dropped` or `merged-into`) when pr
 ## Steps (when the preflight wakes the orchestrator, or at a natural pause)
 
 1. Re-read the register, the decision/discussion log, the backlog index and the follow-ups file.
-2. List every running agent and lane; flag any with no activity for over an hour. Inside Orca, inspect native state (`orca orchestration worker-list`, `orca agent list --json`, `orca worktree ps`, `orca terminal list --json`; see [worker runtime](worker-runtime.md)). Only in non-Orca harnesses running workers under `hc`, use `hc ls` and `hc get` ([hc runtime](hc-runtime.md)).
+2. List every running agent and slice with the configured Executor's own listing (host task list, worker list, `git worktree list`); flag any with no activity for over an hour. Host-specific commands are in [adapters](adapters/README.md).
 3. List every intake row that is not terminal (`captured`, or `lane:`/`patch-batch` with no live lane or batch). Compare against what the owner has said in chat: find requests with no row at all and add them. See [intake](intake.md).
 4. Start every ready slice now (`feature status` lists `ready_slices`), up to device and quota limits; with nothing ready, advance the next planning step or review. Never invent work ([throughput](throughput.md)).
 5. Merge finished slices; update events, tracker and logs; clean up worktrees and scratch.

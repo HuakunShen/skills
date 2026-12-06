@@ -5,7 +5,7 @@
 | Role | Does | Never |
 |---|---|---|
 | Owner | Hard-stop decisions (security and permission, licensing, publication, destructive migration, spending, data egress); overturning soft decisions; checks that need them present; push and release. | Is not asked about routine choices; soft questions never stop work. |
-| Coordinator (main session) | Intake, briefs, baseline, design tree, decisions, events, generated indexes, slicing, worker briefs, approval, merge, report, cleanup, reviewing every worker result with the diff plus a scripted check. The only writer of generated files. | Does not implement large tasks a worker could; does not let a worker write decisions or events. |
+| Coordinator (main session) | Intake, briefs, baseline, design tree, decisions, events, generated indexes, slicing, worker briefs, approval, merge, report, cleanup, reviewing every worker result with the diff plus a scripted check. The only writer of generated files. | Does not implement large tasks a worker could; does not let a worker write stage events, generated files or accepted decisions (workers may write slice events and proposed DECs; see [storage](storage.md)). |
 | Planner | Spec and executable plan. | Does not approve its own plan. |
 | Executor | Implements one reviewed plan inside its write set. | Does not design, widen scope, re-tier, delegate, or edit the decision log. |
 | Reviewer | Independent verdict on a plan or a change. | Does not edit unless the user configured it to. |
@@ -14,10 +14,9 @@ Which model or tool fills each role is decided by the `model-routing` skill and 
 
 Workers can be the harness's own subagents, another agent CLI (codex, opencode, agy, others), or a terminal multiplexer session. Prefer whichever the user's config names; a plain CLI run is usually simpler than a TUI. For Claude Code subagents, use a lean agent type with only the tools workers need (`templates/agents/lane-worker.md`) rather than general-purpose; see [token budget](token-budget.md).
 
-- **Inside Orca:** use Orca native mechanisms (`orca worktree create` / `orca agent launch` for handoffs, `orca orchestration` for supervised parallel lanes and remote offloading, and `orca terminal` for shell/build sessions and blocking waits). **Never** spawn new `hc` (`herdr-core`) terminals inside Orca; see [worker runtime](worker-runtime.md).
-- **Outside Orca (standalone harnesses):** when workers must be listable and attachable in the background, start them in named `hc` terminals and wait with `hc wait`; see [hc runtime](hc-runtime.md).
+- Use the configured Executor ([trackers](trackers.md)). Workers must be listable by the host and waited on with a blocking wait, never backgrounded in a shell or sleep-polled. Never run a second worker runtime inside a host that already manages workers. Host-specific instructions: [adapters](adapters/README.md).
 
-For Codex, follow the [Codex adapter](codex.md); use the TOML worker template only when the host can select custom roles. Otherwise pass its instructions in the brief. For Antigravity, follow the [Antigravity adapter](agy.md).
+For Codex, follow the [Codex adapter](adapters/codex.md); use the TOML worker template only when the host can select custom roles. Otherwise pass its instructions in the brief. For Antigravity, follow the [Antigravity adapter](adapters/agy.md).
 
 ## Delegation rules
 

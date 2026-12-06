@@ -25,7 +25,7 @@ Everything is optional. Missing `tool` and `model` means: ask the user once, or 
 "reviewers": [
   {"id": "fresh", "kind": "subagent", "notes": "independent context, default"},
   {"id": "codex", "kind": "cli", "command": ["codex", "exec", "-s", "read-only", "-m", "{model}", "-"], "model": "<model>"},
-  {"id": "web", "kind": "web-chat", "source_doc": "40-Research/reviewer-sessions.md", "use_for": ["design_review"]}
+  {"id": "web", "kind": "web-chat", "source_doc": ".repo-local/dev-loop/reviewer-sessions.md", "use_for": ["design_review"]}
 ]
 ```
 
@@ -35,7 +35,7 @@ Everything is optional. Missing `tool` and `model` means: ask the user once, or 
 | `cli` | Another agent CLI run with `command` (argv list): Codex, Antigravity, Claude, others | Different model families catch different things; good second reviewer for protected areas. |
 | `web-chat` | A chat session in a web UI the owner is logged into (for example ChatGPT), driven with the host's built-in browser | Its quota is separate from local CLIs, so it can afford many rounds. |
 
-**web-chat flow.** The owner gives the session URL; record it in a private source document in the docs store (`source_doc`), never in git. Typical loop: the owner and the web chat produce design v1 -> the agent reads the code and writes v2 -> v2 is synced to the store -> the agent opens the **same** session in the built-in browser and asks it to review v2 -> iterate until no P1. Save each verdict under the feature's `reviews/` with `source: external-chat` and `source_url` in the header. If the browser is not logged in or the page will not load, say so and fall back to the next reviewer; never type credentials.
+**web-chat flow.** The owner gives the session URL; record it in a private source document (`source_doc`), never in git: in the docs store when the store is private (a synced drive), or in the untracked `.repo-local/` folder when the store is the repo's git-tracked `docs/`. Typical loop: the owner and the web chat produce design v1 -> the agent reads the code and writes v2 -> v2 is synced to the store -> the agent opens the **same** session in the built-in browser and asks it to review v2 -> iterate until no P1. Save each verdict under the feature's `reviews/` with `source: external-chat` and `source_url` in the header. If the browser is not logged in or the page will not load, say so and fall back to the next reviewer; never type credentials.
 
 Protected areas (`protected_areas`) get a second reviewer of a different kind or model. Web-chat reviewers are optional there, not required. Commands are argv lists with `{model}`, `{prompt}`, `{out}` placeholders; never build them by string interpolation. An instruction source can hold the whole reviewer procedure instead.
 

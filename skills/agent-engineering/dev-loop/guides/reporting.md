@@ -16,7 +16,7 @@ The body records: changed files and commits; each command with exit code, counts
 
 Before writing a devlog into a shared store, scan it for secrets (tokens, keys, cookies, private URLs with credentials). Many agents and chats read the store.
 
-A worker writes only its own devlog. Everything else (events, decisions, tracker) goes through the coordinator.
+A worker writes its own devlog and its own slice events (`feature event --type slice|note|metric|blocked`), and may create proposed DEC or CR files. It never writes stage events, caches or generated files, and never accepts a decision ([storage](storage.md), single writer).
 
 ## Final report (stage `report`, one per feature)
 

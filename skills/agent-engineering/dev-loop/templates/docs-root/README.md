@@ -15,10 +15,10 @@ Then: the relevant requirements and stories, accepted decisions, final designs a
 | Folder | Holds | Who writes |
 |---|---|---|
 | `10-Requirements/` | One file per requirement (`reqs/`) and story (`stories/`), change requests (`changes/`), the PRD overview, generated `TRACEABILITY.md` | Coordinator; features only add `changes/CR-*.md` |
-| `20-Decisions/` | One file per decision (`DEC-*.md`), ADRs, generated `INDEX.md` | Anyone adds a new file; nobody edits an accepted one |
+| `20-Decisions/` | One file per decision (`DEC-*.md`), ADRs, generated `INDEX.md` | Anyone may add a proposed DEC; the coordinator accepts; nobody edits an accepted one |
 | `30-Architecture/` | A few pages on how the system is now: `OVERVIEW.md` plus one page per subsystem | Coordinator, when the architecture actually changes |
 | `40-Research/` | Research not owned by one feature: topic studies, competitor and reference-repository notes, external design packs | Anyone |
-| `50-Features/F-*/` | One feature's whole process: brief, research, baseline, design, plan, devlogs, report, events | Coordinator; workers write only their own devlog |
+| `50-Features/F-*/` | One feature's whole process: brief, research, baseline, design, plan, devlogs, report, events | Coordinator; workers write their own devlog and slice events |
 | `60-Reports/` | Cross-feature daily or weekly reports and audits | Coordinator |
 | `80-Inbox/` | Unsorted material dropped in from anywhere; sorted by the patrol | Anyone |
 | `90-Archive/` | Superseded or historical material; moved here, never deleted | Coordinator, with a manifest |

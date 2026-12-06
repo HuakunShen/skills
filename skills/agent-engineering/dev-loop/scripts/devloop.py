@@ -2,7 +2,8 @@
 """dev-loop helper: resolve configuration, lay out the docs store, and keep feature,
 decision and requirement records consistent.
 
-Standard library only. Never contacts a service and never reads credentials. Remote
+Python 3.9+, standard library only. Exit codes: 0 ok, 1 a check failed (baseline check, store
+check, a sync hook), 2 configuration or input error (JSON on stderr). Never contacts a service and never reads credentials. Remote
 instruction sources (Notion, Google Docs, S3, URLs) are reported as `fetch_required`;
 the agent fetches them with whatever tool it has. Every write goes to the local working
 copy of the docs store; a store's pull/push hooks run only through `store pull|push`.
@@ -65,6 +66,7 @@ SINGLE_KEYS = ("inbox", "research_store", "roles", "review", "reflect", "constra
                "tracker", "executor", "scheduler", "asker", "publisher", "protected_areas", "protected_paths",
                "stops", "coordinator", "allow", "project", "baseline")
 MEMORY_KEYS = set(SINGLE_KEYS) | {"store", "layout", "stage_tools"}
+KNOWN_KEYS = MEMORY_KEYS | {"version", "scope", "instruction_sources"}
 MEMORY_BLOCK = re.compile(r"```dev-loop[ \t]*\n(.*?)```", re.S)
 # Detection hints only. The skill never requires any of these tools.
 CATEGORIES = {
@@ -136,7 +138,7 @@ def check_store(path, store):
 
 def load(path):
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
         raise ConfigError(f"Cannot read configuration {path}: {exc}") from exc
     if not isinstance(value, dict) or value.get("version") not in (1, 2):
@@ -287,6 +289,7 @@ def resolve(project, explicit=None, env=None, home=None, memory=None, overrides=
     def setting(key, value, origin):
         setters.setdefault(key, []).append({"layer": origin, "value": value})
 
+    unknown_keys = sorted({k for _, _, cfg in loaded for k in cfg if k not in KNOWN_KEYS})
     for path, layer, cfg in reversed(loaded):  # lowest priority first, so higher layers override
         origin = f"{layer}:{path}"
         layout.update(cfg.get("layout", {}))
@@ -312,7 +315,12 @@ def resolve(project, explicit=None, env=None, home=None, memory=None, overrides=
             entry = {"id": f"memory-{index + 1}", "kind": "memory", "uri": uri}
             memory_sources.append({**entry, **read_local(entry, project_root)})
     for entry in memory_sources:
-        mem["sources"].append({k: entry.get(k) for k in ("id", "uri", "path", "missing", "fetch_required") if entry.get(k) is not None})
+        summary = {k: entry.get(k) for k in ("id", "uri", "path", "missing", "fetch_required") if entry.get(k) is not None}
+        if "text" in entry:
+            # Free-text lines about dev-loop are instructions the agent must read and apply (highest persistent layer).
+            prose = MEMORY_BLOCK.sub("", entry["text"])
+            summary["free_text_mentions"] = sum(1 for line in prose.splitlines() if "dev-loop" in line.lower())
+        mem["sources"].append(summary)
         if "text" not in entry:
             continue
         origin = f"memory:{entry['id']}"
@@ -323,6 +331,7 @@ def resolve(project, explicit=None, env=None, home=None, memory=None, overrides=
             else:
                 setting(key, val, origin)
             if key == "store":
+                check_store(origin, val)
                 store.update(val)
                 store_origin = origin
             elif key == "layout":
@@ -332,8 +341,9 @@ def resolve(project, explicit=None, env=None, home=None, memory=None, overrides=
             else:
                 values[key], origins[key] = val, origin
     for key, val in (overrides or {}).items():
-        setting(key, val, "turn")
+        # This turn's instruction is the user speaking now: it wins and is never a conflict to ask about.
         if key == "store":
+            check_store("this turn's --set", val)
             store.update(val)
             store_origin = "turn"
         else:
@@ -355,6 +365,8 @@ def resolve(project, explicit=None, env=None, home=None, memory=None, overrides=
     merged_store.update({"root": str(root), "configured_root": raw_root, "host": host})
     conflicts = []
     for key, entries in setters.items():
+        if origins.get(key) == "turn" or (key.startswith("store.") and store_origin == "turn" and key[6:] in (overrides or {}).get("store", {})):
+            continue
         distinct = []
         for entry in entries:
             if entry["value"] not in [d["value"] for d in distinct]:
@@ -371,7 +383,7 @@ def resolve(project, explicit=None, env=None, home=None, memory=None, overrides=
               "store": merged_store, "areas": areas, "project_root": str(project_root),
               "stage_tools": stage_tools, "instruction_sources": list(sources.values()),
               "sources_by_stage": {k: v for k, v in by_stage.items() if v},
-              "origins": origins, "conflicts": conflicts, "memory": mem,
+              "origins": origins, "conflicts": conflicts, "memory": mem, "unknown_keys": unknown_keys,
               "stage_aliases": STAGE_ALIASES,
               "precedence": "This turn's instruction > agent memory > user config > project config > skill defaults. "
                             "Any disagreement between layers is listed under conflicts: ask the user and write the "
@@ -634,6 +646,7 @@ def scalar(value):
 
 def parse_front_matter(text):
     """A small YAML subset: `key: value`, `key: [a, b]`, block lists, `# comments`. Returns (meta, body)."""
+    text = text.lstrip("\ufeff").replace("\r\n", "\n")
     if not text.startswith("---\n"):
         return {}, text
     end = text.find("\n---\n", 3)
@@ -742,6 +755,11 @@ def generated_header(ctx, now, **extra):
     return {"type": "generated", **extra, "generated_by": ctx["host"], "generated_at": utcnow(now).isoformat(timespec="seconds")}
 
 
+def is_coordinator(ctx, force=False):
+    coordinator = (ctx.get("coordinator") or "").lower()
+    return force or not coordinator or coordinator == ctx["host"]
+
+
 def guard_coordinator(ctx, force=False):
     """Generated files have one writer: the configured coordinator host."""
     coordinator = (ctx.get("coordinator") or "").lower()
@@ -817,14 +835,17 @@ def store_check(ctx, write_canary=False, now=None, force=False):
         areas[area] = {"path": str(path), "exists": path.is_dir(),
                        "readable": path.is_dir() and os.access(path, os.R_OK),
                        "writable": os.access(probe, os.W_OK) if probe.exists() else False}
-    conflicts = []
+    conflicts, headerless = [], []
     if root.is_dir():
         for folder, dirs, files in os.walk(root):
             dirs[:] = [d for d in dirs if d not in (".git", "node_modules")]
             for name in files:
-                stem = name
-                if any(p.search(stem) for p in CONFLICT_COPY):
+                if any(p.search(name) for p in CONFLICT_COPY):
                     conflicts.append(os.path.relpath(os.path.join(folder, name), root))
+                elif name.endswith(".md"):
+                    text = Path(folder, name).read_text(encoding="utf-8-sig", errors="replace")
+                    if text.startswith("---") and not parse_front_matter(text)[0].get("type"):
+                        headerless.append(Path(os.path.relpath(os.path.join(folder, name), root)).as_posix())
     canary_path = root / "SYNC-CANARY.json"
     if write_canary:
         guard_coordinator(ctx, force)
@@ -842,7 +863,7 @@ def store_check(ctx, write_canary=False, now=None, force=False):
     sync = ctx["store"]["sync"]
     ok = all(a["exists"] and a["writable"] for a in areas.values()) and not conflicts and canary["state"] not in ("stale", "unreadable")
     return {"ok": ok, "host": ctx["host"], "store_root": str(root), "areas": areas,
-            "conflict_copies": sorted(conflicts), "canary": canary,
+            "conflict_copies": sorted(conflicts), "canary": canary, "headerless": sorted(headerless),
             "sync": {**sync, "sync_required": sync.get("by") == "agent"},
             "note": "A stale canary means this machine may not see the latest writes: do not treat the store as authority until it syncs."}
 
@@ -889,9 +910,12 @@ def read_events(fdir):
     events = []
     for path in sorted((fdir / "events").glob("*.json")):
         try:
-            events.append(json.loads(path.read_text(encoding="utf-8")))
+            event = json.loads(path.read_text(encoding="utf-8-sig"))
         except ValueError as exc:
             raise ConfigError(f"unreadable event {path}: {exc}") from exc
+        if not isinstance(event, dict):
+            raise ConfigError(f"event {path} is not a JSON object")
+        events.append(event)
     return events
 
 
@@ -987,7 +1011,7 @@ def feature_new(ctx, title, slug=None, kind="feature", source="owner", area=None
     fdir = ctx["areas"]["features"] / fid
     if fdir.exists():
         raise ConfigError(f"{fdir} already exists")
-    for sub in ("events", "research", "devlog", "report"):
+    for sub in ("events", "research", "reviews", "devlog", "report"):
         (fdir / sub).mkdir(parents=True, exist_ok=True)
     rows = []
     for ref in references or []:
@@ -1046,8 +1070,9 @@ def feature_status(ctx, ref=None, write=True, now=None, force=False):
     state["id"] = state["id"] or fdir.name
     state["path"] = str(fdir)
     state["brief_problems"] = brief_check(fdir)
-    if write:
-        guard_coordinator(ctx, force)
+    # Reading state works on any host; only the coordinator refreshes the cache.
+    state["cache_written"] = bool(write and is_coordinator(ctx, force))
+    if state["cache_written"]:
         cache = fdir / "feature.json"
         if cache.is_file():
             try:
@@ -1091,10 +1116,15 @@ def collect_docs(ctx, exclude_feature=None):
                          "status_source": meta.get("status_source"), "text": text[:20000].lower()})
     legacy = ctx["store_root"] / "legacy-index.jsonl"
     if legacy.is_file():
-        for line in legacy.read_text(encoding="utf-8").splitlines():
+        for number, line in enumerate(legacy.read_text(encoding="utf-8-sig").splitlines(), 1):
             if not line.strip():
                 continue
-            row = json.loads(line)
+            try:
+                row = json.loads(line)
+            except ValueError as exc:
+                raise ConfigError(f"{legacy}:{number}: not JSON: {exc}") from exc
+            if not isinstance(row, dict) or "path" not in row:
+                raise ConfigError(f"{legacy}:{number}: each line must be an object with a path")
             docs.append({"id": str(row.get("id") or row["path"]), "type": str(row.get("type", "")).lower(),
                          "status": str(row.get("status", "")).lower(), "area": as_list(row.get("area")),
                          "title": row.get("title") or row["path"], "path": row["path"], "zone": "legacy",
@@ -1136,9 +1166,8 @@ def baseline(ctx, ref, area=None, keywords=None, limit=None, now=None, write=Tru
     protected = sorted(areas & set(ctx.get("protected_areas", [])))
     result = {"feature": fid, "area": sorted(areas), "must": [d["id"] for d in kept],
               "reference": [d["id"] for d in reference], "overflow": [d["id"] for d in overflow],
-              "protected_hit": protected}
-    if write:
-        guard_coordinator(ctx, force)
+              "protected_hit": protected, "written": bool(write and is_coordinator(ctx, force))}
+    if result["written"]:
 
         def table(rows):
             lines = ["| ID | Type | Status | Title | Path |", "|---|---|---|---|---|"]
@@ -1176,13 +1205,17 @@ def table_rows(text):
     return [line for line in text.splitlines() if line.strip().startswith("|") and not re.fullmatch(r"[\s|:-]+", line)]
 
 
+def cells_of(row):
+    return [c.strip() for c in row.strip().strip("|").split("|")]
+
+
 def superseded_in(text):
-    """IDs a design's conflict table marks as superseded."""
+    """IDs a design's conflict table marks as superseded (ID column only; disposition column only)."""
     found = set()
     block = section(text, CONFLICT_HEADING) or ""
     for row in table_rows(block):
-        cells = [c.strip() for c in row.strip().strip("|").split("|")]
-        if cells and len(cells) > 1 and SUPERSEDE.search(" ".join(cells[1:])):
+        cells = cells_of(row)
+        if len(cells) > 1 and SUPERSEDE.search(ID_TOKEN.sub(" ", cells[1])):
             found.update(ID_TOKEN.findall(cells[0]) or [cells[0]])
     return found
 
@@ -1205,21 +1238,24 @@ def baseline_check(ctx, ref):
         result["missing"] = list(must)
     rows = table_rows(block or "")
     superseding = []
+    # Each row answers only the IDs in its first cell; the disposition is read only from the second cell,
+    # and a supersede names its new DEC/CR in the second or third cell. Mentions elsewhere never count.
+    parsed = [cells_of(r) for r in rows]
     for ident in must if block is not None else []:
-        hits = [r for r in rows if id_in(ident, r)]
+        hits = [c for c in parsed if c and id_in(ident, c[0])]
         if not hits:
             result["missing"].append(ident)
             continue
         result["covered"].append(ident)
-        row = hits[0]
-        rest = row.replace(ident, " ")
-        others = [t for t in ID_TOKEN.findall(rest)]
-        words = ID_TOKEN.sub(" ", rest)
-        if not DISPOSITION.search(words):
+        cells = hits[0] + ["", ""]
+        disposition = ID_TOKEN.sub(" ", cells[1])
+        # The replacement must be a new DEC/CR, not another item this design is answering.
+        others = [tok for tok in ID_TOKEN.findall(cells[1] + " " + cells[2]) if tok not in must]
+        if not DISPOSITION.search(disposition):
             result["undisposed"].append(ident)
-        elif SUPERSEDE.search(words):
+        elif SUPERSEDE.search(disposition):
             superseding.append(ident)
-            if not [t for t in others if t.startswith(("DEC-", "CR-"))]:
+            if not [tok for tok in others if tok.startswith(("DEC-", "CR-"))]:
                 result["supersede_without_decision"].append(ident)
     for ident in superseding:
         others = []
@@ -1274,12 +1310,19 @@ def decision_index(ctx, now=None, force=False):
     now = utcnow(now)
     docs = [d for d in collect_docs(ctx) if d["zone"] == "decisions" and d["type"] in ("decision", "adr")]
     known = {d["id"] for d in docs}
-    superseded_by = {}
+    by_id = {d["id"]: d for d in docs}
+    superseded_by, pending = {}, []
     for doc in docs:
         if doc["status"] == "revoked":
             continue
         for target in as_list(doc["meta"].get("supersedes")):
-            superseded_by.setdefault(target, []).append(doc["id"])
+            if doc["status"] == "accepted":
+                superseded_by.setdefault(target, []).append(doc["id"])
+                continue
+            # A proposal does not retire anything until it is accepted.
+            old = by_id.get(target, {}).get("meta", {})
+            pending.append({"target": target, "by": doc["id"], "status": doc["status"],
+                            "overturns_owner_without_hard_stop": old.get("decided_by") == "owner" and doc["meta"].get("stop") != "hard"})
     def effective(doc):
         return "superseded" if doc["id"] in superseded_by else doc["status"]
     due = sorted(d["id"] for d in docs if d["meta"].get("review_by") and str(d["meta"]["review_by"]) <= f"{now:%Y-%m-%d}"
@@ -1302,6 +1345,9 @@ def decision_index(ctx, now=None, force=False):
              "\n## Acting on the recommendation (owner may overturn)\n", "\n".join(f"- {i}" for i in soft) or "_none_",
              "\n## Due for review\n", "\n".join(f"- {i}" for i in due) or "_none_",
              "\n## Superseded\n", "\n".join(f"- {k} -> {', '.join(v)}" for k, v in sorted(superseded_by.items())) or "_none_",
+             "\n## Pending supersession (not yet accepted)\n",
+             "\n".join(f"- {p['target']} <- {p['by']} ({p['status']})" + (" **overturns an owner decision without a hard stop**" if p["overturns_owner_without_hard_stop"] else "")
+                       for p in pending) or "_none_",
              "\n## Problems\n", "\n".join([f"- {k} is superseded by several decisions: {', '.join(v)}" for k, v in contested.items()]
                                           + [f"- supersedes unknown id {k}" for k in dangling]) or "_none_",
              "\n## All decisions\n", header, *[row(d) for d in ordered]]
@@ -1312,7 +1358,7 @@ def decision_index(ctx, now=None, force=False):
     parts += ["\n## By area\n", *[f"- **{a}**: {', '.join(ids)}" for a, ids in sorted(by_area.items())]]
     path = atomic_write(ctx["areas"]["decisions"] / "INDEX.md", "\n".join(parts) + "\n")
     return {"path": str(path), "count": len(docs), "due": due, "open_hard": open_hard, "soft_defaults": soft,
-            "superseded": sorted(superseded_by), "contested": contested, "dangling": dangling}
+            "superseded": sorted(superseded_by), "pending_supersession": pending, "contested": contested, "dangling": dangling}
 
 
 # ---------------------------------------------------------------------------
@@ -1589,7 +1635,10 @@ def main():
                 metrics = {}
                 for item in args.metric:
                     name, _, number = item.partition("=")
-                    metrics[name] = float(number)
+                    try:
+                        metrics[name] = float(number)
+                    except ValueError as exc:
+                        raise ConfigError(f"--metric {item!r}: expected NAME=NUMBER") from exc
                 result = feature_event(ctx, args.feature, args.type, args.stage, args.slice, args.status, args.note,
                                        listing(args.blocked_by) if args.blocked_by else None, listing(args.decision),
                                        metrics, force=force)
@@ -1625,6 +1674,9 @@ def main():
         return code
     except ConfigError as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        return 2
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        print(json.dumps({"error": f"{type(exc).__name__}: {exc}"}, ensure_ascii=False), file=sys.stderr)
         return 2
 
 

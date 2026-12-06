@@ -11,11 +11,12 @@ The owner says what they want; the coordinating agent turns it into verified, me
 
 > "Use dev-loop to build X." X can be an idea, a link to an external design pack, a reference repository, or a bug.
 
-1. Resolve the configuration: `python3 <skill>/scripts/devloop.py resolve --project <root> [--memory <your memory file>]`. Read `origins` (where each key came from) and `conflicts`. Any conflict: ask the user once, write the answer into the layer they choose.
-2. No docs store yet: `devloop.py init-docs --project <root>` (never overwrites).
-3. `devloop.py feature new --title "X" --words "<owner's words>" --ref "<what>=<exact location>"`, then follow `next` from `devloop.py feature status <id>` until a stop or the end.
+1. **Read your own memory first.** Search your memory and personal instruction files (for example a memory index, `CLAUDE.md`, `AGENTS.md` in your home directory) for entries about dev-loop. They are the highest persistent layer: apply them above every config file. Settings that fit the config schema go in a fenced code block tagged `dev-loop` (JSON) in that file so the script sees them too.
+2. Resolve the configuration: `python3 <skill>/scripts/devloop.py resolve --project <root> --memory <each memory file>`. Read `origins` (which layer each key came from), `conflicts`, and `memory.sources[].free_text_mentions` (lines about dev-loop that only you can apply). Any disagreement between layers, including a free-text memory line that contradicts a config value: ask the user once and write the answer into the layer they choose.
+3. No docs store yet: `devloop.py init-docs --project <root>` (never overwrites).
+4. `devloop.py feature new --project <root> --title "X" --words "<owner's words>" --ref "<what>=<exact location>"`, then follow `next` from `devloop.py feature status --project <root> <id>` until a stop or the end. On a host that is not the configured coordinator, `feature status` and `baseline` only read (they report `cache_written: false` / `written: false`).
 
-Without a scheduler the pipeline runs in this session up to the next hard stop; `feature status` always prints the next step, and "continue" resumes.
+Without a scheduler the pipeline runs in this session up to the next hard stop; `feature status` always prints the next step, and "continue" resumes. The script needs Python 3.9+ and nothing else; exit codes are 0 ok, 1 a check failed, 2 a configuration or input error (JSON on stderr).
 
 ## Stages
 
@@ -52,7 +53,7 @@ New requirements that do not change existing behavior are not asked: write a CR.
 
 ## Configuration: where it comes from
 
-Highest first: **this turn's instruction > agent memory > user config (`~/.config/dev-loop/config.json`) > project config (`.dev-loop/config.json`, shared through git) > defaults.** Agent memory or instruction files (CLAUDE.md, AGENTS.md, memory entries) carry settings in a fenced ```` ```dev-loop ```` JSON block; pass them with `--memory`. Configuration holds locations and preferences, never credentials. Details: [customization](guides/customization.md).
+Highest first: **this turn's instruction > agent memory > user config (`~/.config/dev-loop/config.json`) > project config (`.dev-loop/config.json`, shared through git) > defaults.** Agent memory and personal instruction files are read by the agent itself (step 1); their schema-shaped settings also go in a fenced code block tagged `dev-loop`, passed with `--memory`. Configuration holds locations and preferences, never credentials. Details: [customization](guides/customization.md).
 
 The defaults need nothing installed: docs in the repo's `docs/`, git as the store, `TASKS.md` as the tracker, the host's subagents as executors, questions in chat, Markdown reports. A synced drive, a tracker such as GitHub Issues or Orca, a scheduler and a web-chat reviewer are adapters ([trackers](guides/trackers.md), [storage](guides/storage.md)); `examples/profiles/` has a zero-dependency profile and a drive-plus-orchestrator profile.
 
@@ -86,7 +87,7 @@ The defaults need nothing installed: docs in the repo's `docs/`, git as the stor
 | [throughput](guides/throughput.md), [token budget](guides/token-budget.md) | Concurrency, cost |
 | [roles and briefs](guides/roles-and-briefs.md), [tooling](guides/tooling.md), [customization](guides/customization.md) | Who does what, user tools, config |
 | [reflect](guides/reflect.md) | The patrol: cheap preflight, then act |
-| [worker runtime](guides/worker-runtime.md), [hc runtime](guides/hc-runtime.md), [codex](guides/codex.md), [agy](guides/agy.md) | Host-specific worker adapters |
+| [adapters](guides/adapters/README.md) | Host-specific examples (Orca, hc, Codex, Antigravity): read only if you use that tool |
 | [project layout](guides/project-layout.md) | v1 repo layout (decisions, plans, register) for existing projects |
 | [diagrams](guides/diagrams.md), [failure modes](guides/failure-modes.md) | Pictures; problems already seen |
 

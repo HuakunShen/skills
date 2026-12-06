@@ -39,7 +39,7 @@ Paths below are defaults; the config's `layout` map overrides any of them. `devl
 ## Rules
 
 - **Private material stays out of git.** `references/`, `artifacts/` and private tooling are ignored. Tracked plans are public-safe: no personal absolute paths, no research text copied from private sources.
-- **Decision log and register are append-friendly.** On merge conflict keep both sides. Number decisions consecutively; take max+1 right before committing.
+- **Decision log and register are append-friendly.** On merge conflict keep both sides. Number decisions consecutively; take max+1 right before committing (v1 single-repo git layout only; the v2 store never uses max+1, see [storage](storage.md)).
 - **Scratch is not in the repo.** Use one scratch root outside the working tree (per-lane subfolders), never the system temp dir if the user has set another. Move useful evidence to a durable private folder, since scratch volumes get wiped.
 - **A ticket system is a mirror, not the truth.** The inbox holds wishes; once accepted, the register and decision log are the working record. Mirror status back to the inbox if the owner wants to see it there.
 - **A GitHub Projects or issue tracker is an equally good inbox.** Nothing in the loop depends on Notion. Configure `inbox.kind` and let the agent use the matching connector or CLI.

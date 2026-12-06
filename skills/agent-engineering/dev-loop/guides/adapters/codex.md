@@ -1,5 +1,7 @@
 # Codex adapter
 
+> Host adapter example. Read this only if your environment has this tool; the generic contract is in [trackers](../trackers.md).
+
 Keep the shared intake, register, plan/review/implement loop and write-set ownership.
 Translate host-specific settings rather than copying Claude agent configuration.
 

@@ -5,7 +5,11 @@ The skill's guides are defaults. The user's own rules live wherever the user kee
 ## Layers (highest first)
 
 1. **This turn's instruction.** What the user says now. On the command line: `--set key=<json>`, or `--config <path>` / `DEV_LOOP_CONFIG` for an explicit file (a missing explicit path is an error, never a fallback).
-2. **Agent memory and personal instruction files**, the highest persistent layer (owner decision 2026-12-06). Personal and not shared: Claude Code memory or `CLAUDE.md`, `AGENTS.md` in the home directory, an agent's memory notes. They carry settings in a fenced block:
+2. **Agent memory and personal instruction files**, the highest persistent layer (owner decision 2026-12-06). Personal and not shared: Claude Code memory or `CLAUDE.md`, `AGENTS.md` in the home directory, an agent's memory notes.
+
+   **At session start the agent searches these for entries about dev-loop and applies them above every config file.** Most memory is free text ("when using dev-loop, ask questions in Slack"); only the agent can read it. `resolve --memory <file>` counts such lines per file (`memory.sources[].free_text_mentions`) as a reminder. When a free-text entry contradicts a config value, ask the user once and write the answer into the layer they choose, as for any other conflict.
+
+   Settings that fit the config schema can also be written in a fenced code block tagged `dev-loop` holding JSON, so the script applies and reports them:
 
    ````markdown
    ```dev-loop
@@ -13,14 +17,16 @@ The skill's guides are defaults. The user's own rules live wherever the user kee
    ```
    ````
 
-   Pass them with `--memory <file>` (repeatable) or `DEV_LOOP_MEMORY` (path list), or list them as instruction sources with `kind: memory`. Unknown keys in a block are reported under `memory.ignored`.
+   Pass them with `--memory <file>` (repeatable) or `DEV_LOOP_MEMORY` (path list), or list them as instruction sources with `kind: memory`. Unknown keys in a block are reported under `memory.ignored`; a `store` value is validated like a config file's.
 3. **User config**: `${XDG_CONFIG_HOME:-~/.config}/dev-loop/config.json`. Local to the machine and user.
 4. **Project config**: the nearest `.dev-loop/config.json` at or above the project root, and other files shared through git (the project's `AGENTS.md`, for example).
 5. **Skill defaults.** Zero dependencies: repo `docs/`, git, `TASKS.md`, host subagents, chat questions, Markdown reports.
 
 Keys combine across layers; a higher layer replaces a key a lower one set (the store combines field by field). Instruction sources merge by `id`. `layout` entries combine.
 
-**Conflicts must be asked.** `devloop.py resolve` prints `origins` (which layer each key came from) and `conflicts` (every key two layers set differently, with all values). For each conflict, ask the user which value is right and write the answer into the layer they choose; suggest removing the stale value from the other layer. Until answered, the higher layer's value is used.
+Unknown top-level keys in a config file are accepted (v1 compatibility) and listed under `unknown_keys`, so a typo such as `stroe` is visible.
+
+**Conflicts must be asked.** `devloop.py resolve` prints `origins` (which layer each key came from) and `conflicts` (every key two layers set differently, with all values). Values given in this turn (`--set`) are never conflicts: the user is speaking now. For each conflict, ask the user which value is right and write the answer into the layer they choose; suggest removing the stale value from the other layer. Until answered, the higher layer's value is used.
 
 v1 configs (`"version": 1`) still load unchanged. Note the v2 order puts the user config above the project config: a personal setting beats a shared one, and the conflict is reported.
 

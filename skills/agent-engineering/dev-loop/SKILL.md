@@ -41,7 +41,8 @@ Stage ids for patches: `intent record design design_review slice implement verif
 - **Lanes:** one branch, one worktree (or shared tree when work is related), one owner, one explicit write set. Independent lanes start together; two writers never share files.
 - **Implement:** tests first and watch them fail; for a safeguard, break it once on purpose (negative control).
 - **Verify for real:** green tests are not "it works". Say what was not verified.
-- **Merge and close out:** local merge, then update register, decisions, follow-ups, backlog and journal in the same session. Push, release and publication stay with the owner unless the config says otherwise.
+- **Daily Dev Log & Evidence Report (Google Drive, never in Git):** at every milestone (implementation/real-device verification with populated screenshots or recordings, review `GO`, local merge, or blocker), incrementally record an atomic entry and copy all media assets into the synced Google Drive `Daily-Reports/YYYY-MM-DD/` HTML report (e.g., via `daily-evidence-report` `record_entry.py`; see [sample daily evidence report](references/sample-daily-evidence-report.html) for the interactive carousel layout with `ArrowLeft`/`ArrowRight` navigation). Never commit daily dev-log reports, screenshots, or recordings into a Git repository.
+- **Merge and close out:** local merge, then update register, decisions, follow-ups, backlog, daily Drive evidence report, and journal in the same session. Push, release and publication stay with the owner unless the config says otherwise.
 
 ## 3. Capture every request; one session, many tasks
 

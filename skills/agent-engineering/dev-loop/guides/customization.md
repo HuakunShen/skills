@@ -37,7 +37,8 @@ v1 configs (`"version": 1`) still load unchanged. Note the v2 order puts the use
 | `version` | `1` or `2` |
 | `project` | `{name, summary}` for `00-START-HERE.md` |
 | `store` | Docs store: `root`, `paths_by_host`, `host_aliases`, `areas`, `sync {pull, push, by}`, `canary_max_age_minutes` ([storage](storage.md)) |
-| `coordinator` | Host allowed to write generated files; unset means any host |
+| `coordinator` | Host allowed to write store-wide generated files (`INDEX.md`, `TRACEABILITY.md`, `00-START-HERE.md`, `SYNC-CANARY.json`); unset means any host. Per-feature generated/cache files (`baseline.md`, `feature.json`) use `writer:` in `00-brief.md` (falling back to `coordinator`) |
+| `projects` | Per-project overrides keyed by project directory name, `project.name`, or path/glob (primarily in user config so one `~/.config/dev-loop/config.json` can configure multiple projects). `resolve` warns if user config sets a top-level `store` without a matching `projects` entry |
 | `tracker`, `executor`, `scheduler`, `asker`, `publisher` | Adapters, each `{kind, ...}` ([trackers](trackers.md)) |
 | `review` | Review settings and `reviewers` (`kind: web-chat | cli | subagent`) ([review](review.md)) |
 | `protected_areas`, `protected_paths` | Closed list of areas and path globs that make a decision a hard stop |

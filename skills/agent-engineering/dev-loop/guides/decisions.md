@@ -6,11 +6,13 @@ Every decision is one file in `20-Decisions/`, created with `devloop.py decision
 
 | Stop | When | What happens | DEC fields |
 |---|---|---|---|
-| **hard** | Only what is truly major: security, permission, pairing or trust-model changes; breaking wire-protocol changes; licensing; spending money; sending data out; push, publish or release; destructive migration; overturning an accepted owner decision. Configurable: `stops.hard`, `protected_areas`, `protected_paths` | Ask, then **only the slices that depend on it wait** (`blocked_by: [DEC-…]` in the plan). Everything else continues. | `stop: hard`, `status: proposed` until answered, then a new DEC or the same file filled by the coordinator with `decided_by: owner`, `status: accepted` |
+| **hard** | Overturning an accepted owner decision, security/permission/pairing/trust-model changes, licensing, spending money, sending data out, push/publish/release, destructive migration, and protected-area changes as defined in [baseline](baseline.md#protected-areas) (`stops.hard`, `protected_areas`, `protected_paths`) | Ask, then **only the slices that depend on it wait** (`blocked_by: [DEC-…]` in the plan). Everything else continues. | `stop: hard`, `status: proposed`, `answered_by: pending` until answered (`decision add` rejects `answered_by: agent` on proposed hard stops), then a new DEC or the same file filled by the feature writer/coordinator with `decided_by: owner`, `answered_by: owner`, `status: accepted` |
 | **soft** | Anything else the owner would want to see: product behavior changes, defaults, thresholds, user-facing copy, scope choices | Ask now, in the configured place, and **continue on the recommendation**. If the owner later answers differently, rework. | `stop: soft`, `decided_by: agent`, `basis: recommendation`, `status: proposed-default` |
 | **delegated** | Implementation choices | Decide, record; do not ask | `stop: delegated`, `decided_by: agent`, `status: accepted` |
 
-The area of a design is judged from a closed list (`protected_areas`) and from write-set paths (`protected_paths` globs such as `*/auth/*`), not from tags the designer chose. `devloop.py baseline` reports `protected_hit`.
+Protected-area rules are defined in [baseline](baseline.md#protected-areas); `devloop.py baseline` reports `protected_hit`.
+
+In P4 (`design`), use placeholder IDs (`DEC-PENDING-<slug>`) in `design.md` so `20-Decisions/` does not accumulate orphaned files if P5 (`design_review`) revises or drops decisions; in P6 (`decide`), run `decision add` and backfill the generated `DEC-<YYYYMMDD>-<slug>-<4 hex>` IDs into `design.md` and any `CR-*.md`.
 
 New requirements that do not change existing behavior are not questions; write a CR ([requirements](requirements.md)).
 

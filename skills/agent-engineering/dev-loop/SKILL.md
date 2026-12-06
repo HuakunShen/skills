@@ -14,7 +14,7 @@ The owner says what they want; the coordinating agent turns it into verified, me
 1. **Read your own memory first.** Search your memory and personal instruction files (for example a memory index, `CLAUDE.md`, `AGENTS.md` in your home directory) for entries about dev-loop. They are the highest persistent layer: apply them above every config file. Settings that fit the config schema go in a fenced code block tagged `dev-loop` (JSON) in that file so the script sees them too.
 2. Resolve the configuration: `python3 <skill>/scripts/devloop.py resolve --project <root> --memory <each memory file>`. Read `origins` (which layer each key came from), `conflicts`, and `memory.sources[].free_text_mentions` (lines about dev-loop that only you can apply). Any disagreement between layers, including a free-text memory line that contradicts a config value: ask the user once and write the answer into the layer they choose.
 3. No docs store yet: `devloop.py init-docs --project <root>` (never overwrites).
-4. `devloop.py feature new --project <root> --title "X" --words "<owner's words>" --ref "<what>=<exact location>"`, then follow `next` from `devloop.py feature status --project <root> <id>` until a stop or the end. On a host that is not the configured coordinator, `feature status` and `baseline` only read (they report `cache_written: false` / `written: false`).
+4. `devloop.py feature new --project <root> --title "X" --words "<owner's words>" --ref "<what>=<exact location>"`, then follow `next` from `devloop.py feature status --project <root> <id>` until a stop or the end. On a host that is not the feature's `writer` (or the store's `coordinator` when `writer` is unset), `feature status` and `baseline` only read (`cache_written: false` / `written: false`).
 
 Without a scheduler the pipeline runs in this session up to the next hard stop; `feature status` always prints the next step, and "continue" resumes. The script needs Python 3.9+ and nothing else; exit codes are 0 ok, 1 a check failed, 2 a configuration or input error (JSON on stderr).
 
@@ -41,7 +41,7 @@ Bugs and small patches take the fast path: intake -> baseline (related decisions
 
 ## Stops: ask without stopping
 
-- **Hard stop (rare; waits for the owner):** security, permission, pairing or trust-model changes; breaking wire-protocol changes; licensing; spending money; sending data out; push, publish or release; destructive migration; overturning an accepted owner decision. Only the slices that depend on it wait.
+- **Hard stop (rare; waits for the owner):** overturning an accepted owner decision, security/permission/pairing/trust-model changes, licensing, spending money, sending data out, push/publish/release, destructive migration, and protected-area changes as defined in [baseline](guides/baseline.md#protected-areas) (`protected_areas` / `protected_paths`). Only the slices that depend on it wait.
 - **Soft stop (ask now, keep working):** everything else worth the owner's view, including changes to existing product behavior. Ask immediately in the configured place (multiple choice with a recommendation), continue on the recommendation, record a DEC with `decided_by: agent`, `basis: recommendation`. The owner may overturn it any time.
 - **Delegated:** implementation choices. Record a DEC; do not ask.
 

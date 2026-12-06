@@ -571,3 +571,113 @@ class ReviewFixTests(V2Base):
             self.assertEqual(done.returncode, 2, done.stderr)
             self.assertIn("error", json.loads(done.stderr))
             self.assertNotIn("Traceback", done.stderr)
+
+
+class PilotFixRegressionTests(V2Base):
+    def test_empty_baseline_fails_unless_no_baseline_declared(self):
+        ctx = self.init()
+        fid = devloop.feature_new(ctx, "Empty", area=["fresh"], words="w", now=NOW, rand="1001")["id"]
+        base = devloop.baseline(ctx, fid, now=NOW)
+        self.assertEqual(base["must"], [])
+        self.assertIn("warning", base)
+        (ctx["areas"]["features"] / fid / "design.md").write_text("# D\n## Conflicts and supersessions\n| ID | Disposition | Reason |\n|---|---|---|\n")
+        check = devloop.baseline_check(ctx, fid)
+        self.assertFalse(check["ok"])
+        self.assertTrue(any("0 must-answer" in e for e in check["errors"]))
+
+        brief_path = ctx["areas"]["features"] / fid / "00-brief.md"
+        brief_path.write_text(brief_path.read_text().replace("no_baseline: false", "no_baseline: true"))
+        check_ok = devloop.baseline_check(ctx, fid)
+        self.assertTrue(check_ok["ok"], check_ok)
+        self.assertTrue(check_ok["no_baseline"])
+
+    def test_brief_named_non_accepted_req_enters_must(self):
+        ctx = self.init()
+        reqs = ctx["areas"]["requirements"]
+        self.write_doc(reqs / "REQ-FLOW-013.md", {"type": "requirement", "id": "REQ-FLOW-013", "status": "draft", "area": ["flow"]})
+        self.write_doc(reqs / "REQ-FLOW-099.md", {"type": "requirement", "id": "REQ-FLOW-099", "status": "draft", "area": ["flow"]})
+        fid = devloop.feature_new(ctx, "Flow", area=["flow"], reqs=["REQ-FLOW-013"], words="w", now=NOW, rand="1002")["id"]
+        base = devloop.baseline(ctx, fid, now=NOW)
+        self.assertIn("REQ-FLOW-013", base["must"])
+        self.assertNotIn("REQ-FLOW-099", base["must"])
+        self.assertIn("REQ-FLOW-099", base["reference"])
+
+    def test_same_feature_superseder_and_superseded_dec_in_baseline(self):
+        ctx = self.init()
+        old = devloop.decision_add(ctx, "Old rule", decided_by="owner", stop="hard", status="accepted",
+                                   area=["pairing"], now=NOW, rand="2001")["id"]
+        fid = devloop.feature_new(ctx, "New pair", area=["pairing"], words="w", now=NOW, rand="2002")["id"]
+        devloop.baseline(ctx, fid, now=NOW)
+        # Placeholder ID in P4 passes baseline check
+        design = ctx["areas"]["features"] / fid / "design.md"
+        design.write_text(f"# D\n## Conflicts and supersessions\n| ID | Disposition | Reason |\n|---|---|---|\n"
+                          f"| {old} | supersede by DEC-PENDING-new-rule | replaced |\n")
+        self.assertTrue(devloop.baseline_check(ctx, fid)["ok"])
+        # Accepted superseder created in the same feature does not false-fail baseline check
+        new = devloop.decision_add(ctx, "New rule", decided_by="owner", stop="hard", status="accepted",
+                                   area=["pairing"], feature=fid, supersedes=[old], now=NOW, rand="2003")["id"]
+        design.write_text(f"# D\n## Conflicts and supersessions\n| ID | Disposition | Reason |\n|---|---|---|\n"
+                          f"| {old} | supersede by {new} | replaced |\n")
+        self.assertTrue(devloop.baseline_check(ctx, fid)["ok"])
+        # Re-running baseline excludes both the superseded old DEC and the feature's own superseder
+        (ctx["areas"]["features"] / fid / "00-brief.md").write_text(
+            (ctx["areas"]["features"] / fid / "00-brief.md").read_text().replace("no_baseline: false", "no_baseline: true"))
+        rebased = devloop.baseline(ctx, fid, now=NOW)
+        self.assertNotIn(old, rebased["must"])
+        self.assertNotIn(new, rebased["must"])
+
+    def test_hard_stop_proposed_decision_answered_by_pending_and_validated(self):
+        ctx = self.init()
+        hard = devloop.decision_add(ctx, "Wire break", stop="hard", area=["wire-protocol"], now=NOW, rand="3001")
+        meta, _ = devloop.parse_front_matter(Path(hard["path"]).read_text())
+        self.assertEqual(meta["status"], "proposed")
+        self.assertEqual(meta["answered_by"], "pending")
+        with self.assertRaises(devloop.ConfigError):
+            devloop.decision_add(ctx, "Bad", stop="hard", status="proposed", answered_by="agent", now=NOW, rand="3002")
+        empty = devloop.decision_add(ctx, "Empty answered_by", stop="hard", status="proposed", answered_by="", now=NOW, rand="3003")
+        meta2, _ = devloop.parse_front_matter(Path(empty["path"]).read_text())
+        self.assertIsNone(meta2["answered_by"])
+
+    def test_user_config_projects_override_and_top_level_store_warning(self):
+        self.config({"store": {"root": str(self.root / "global-store")},
+                     "projects": {self.project.name: {"store": {"root": str(self.root / "repo-store")}}}},
+                    where=self.home / ".config/dev-loop/config.json")
+        res_match = devloop.resolve(self.project, env=self.env, home=self.home)
+        self.assertEqual(res_match["store"]["root"], str((self.root / "repo-store").resolve()))
+        self.assertEqual(res_match["warnings"], [])
+
+        other_proj = self.root / "other-proj"
+        other_proj.mkdir()
+        res_other = devloop.resolve(other_proj, env=self.env, home=self.home)
+        self.assertEqual(res_other["store"]["root"], str((self.root / "global-store").resolve()))
+        self.assertTrue(any("top-level 'store'" in w for w in res_other["warnings"]))
+
+    def test_feature_writer_allows_feature_writes_off_store_coordinator(self):
+        self.config({"coordinator": "hosta", "store": {"root": "docs"}})
+        ctx_a = self.ctx()
+        devloop.init_docs(ctx_a, ROOT / "templates")
+        fid = devloop.feature_new(ctx_a, "Delegated", area=["ui"], writer="hostb", words="w", now=NOW, rand="4001")["id"]
+        ctx_b = devloop.context(self.project, env={**self.env, "DEV_LOOP_HOST": "hostb"}, home=self.home)
+        status_b = devloop.feature_status(ctx_b, fid, now=NOW)
+        self.assertTrue(status_b["cache_written"])
+        self.assertTrue((ctx_b["areas"]["features"] / fid / "feature.json").is_file())
+        base_b = devloop.baseline(ctx_b, fid, now=NOW)
+        self.assertTrue(base_b["written"])
+        with self.assertRaises(devloop.ConfigError):
+            devloop.decision_index(ctx_b, now=NOW)
+
+    def test_baseline_check_cli_accepts_options_in_any_order(self):
+        run = lambda *a: subprocess.run([sys.executable, str(SCRIPT), *a], capture_output=True, text=True,
+                                        env={"PATH": "/usr/bin:/bin", "HOME": str(self.home), "DEV_LOOP_HOST": "hosta"})
+        p = ["--project", str(self.project)]
+        run("init-docs", *p)
+        fid = json.loads(run("feature", "new", *p, "--title", "F", "--area", "pairing", "--words", "w").stdout)["id"]
+        dec = json.loads(run("decision", "add", *p, "--title", "D", "--decided-by", "owner", "--area", "pairing").stdout)["id"]
+        run("baseline", *p, fid)
+        (self.project / "docs/50-Features" / fid / "design.md").write_text(
+            f"# D\n## Conflicts and supersessions\n| ID | Disposition | Reason |\n|---|---|---|\n| {dec} | keep | ok |\n")
+        for args in (("baseline", "check", *p, fid),
+                     ("baseline", *p, "check", fid),
+                     ("baseline", "check", fid, *p)):
+            done = run(*args)
+            self.assertEqual(done.returncode, 0, f"{args}: {done.stderr} {done.stdout}")

@@ -74,8 +74,9 @@ A document without `type` is invisible to `baseline`, `req trace` and the decisi
 | File | Writer |
 |---|---|
 | A feature's `events/*.json`: `slice`, `note`, `metric`, `blocked` events | Any executor, for its own slice; each event a new file, written once |
-| A feature's `stage`, `paused`, `resumed`, `abandoned`, `done` events | The coordinator only (one writer keeps the stage order independent of machine clocks) |
-| `feature.json`, `baseline.md`, `INDEX.md`, `TRACEABILITY.md`, `PRD.md` table of contents, `00-START-HERE.md`, `SYNC-CANARY.json` | The coordinator only. With `coordinator: "<host>"` in the config, the script refuses on other hosts (override with `--force` when the coordinator moved) |
+| A feature's `stage`, `paused`, `resumed`, `abandoned`, `done` events | The feature's `writer` (from `00-brief.md` `writer:` or `feature new --writer`), or the store `coordinator` when `writer` is unset |
+| `feature.json`, `baseline.md` | That feature's `writer` only (falling back to store `coordinator` if unset; override with `--force`). Two machines can write different features simultaneously |
+| `INDEX.md`, `TRACEABILITY.md`, `PRD.md` table of contents, `00-START-HERE.md`, `SYNC-CANARY.json` | The store-level `coordinator` only. With `coordinator: "<host>"` in the config, the script refuses on other hosts (override with `--force` when the coordinator moved) |
 | `DEC-*.md` with `status: proposed` or `proposed-default`, `CR-*.md` with `status: proposed` | Any executor may create one (exclusive create) |
 | Accepting a DEC or CR (filling in the owner's answer, `status: accepted`), briefs | The coordinator; accepted ones are never edited again |
 | A slice's devlog | That slice's worker, in its own file |

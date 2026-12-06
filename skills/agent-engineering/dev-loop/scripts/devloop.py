@@ -11,6 +11,7 @@ copy of the docs store; a store's pull/push hooks run only through `store pull|p
 import argparse
 import copy
 import datetime as dt
+import fnmatch
 import hashlib
 import json
 import os
@@ -66,7 +67,7 @@ SINGLE_KEYS = ("inbox", "research_store", "roles", "review", "reflect", "constra
                "tracker", "executor", "scheduler", "asker", "publisher", "protected_areas", "protected_paths",
                "stops", "coordinator", "allow", "project", "baseline")
 MEMORY_KEYS = set(SINGLE_KEYS) | {"store", "layout", "stage_tools"}
-KNOWN_KEYS = MEMORY_KEYS | {"version", "scope", "instruction_sources"}
+KNOWN_KEYS = MEMORY_KEYS | {"version", "scope", "instruction_sources", "projects"}
 MEMORY_BLOCK = re.compile(r"```dev-loop[ \t]*\n(.*?)```", re.S)
 # Detection hints only. The skill never requires any of these tools.
 CATEGORIES = {
@@ -136,13 +137,7 @@ def check_store(path, store):
         raise ConfigError(f"{path}: store.sync.by must be script or agent")
 
 
-def load(path):
-    try:
-        value = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError) as exc:
-        raise ConfigError(f"Cannot read configuration {path}: {exc}") from exc
-    if not isinstance(value, dict) or value.get("version") not in (1, 2):
-        raise ConfigError(f"{path}: expected configuration version 1 or 2")
+def _validate_config_fields(path, value):
     layout = value.get("layout", {})
     if not isinstance(layout, dict) or not all(isinstance(v, str) and v.strip() for v in layout.values()):
         raise ConfigError(f"{path}: layout must map names to non-empty paths")
@@ -195,6 +190,22 @@ def load(path):
             raise ConfigError(f"{path}: source {source['id']} names unknown stages {bad}")
         if source.get("mode", "append") not in ("append", "replace", "skip"):
             raise ConfigError(f"{path}: source {source['id']} mode must be append, replace or skip")
+
+
+def load(path):
+    try:
+        value = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"Cannot read configuration {path}: {exc}") from exc
+    if not isinstance(value, dict) or value.get("version") not in (1, 2):
+        raise ConfigError(f"{path}: expected configuration version 1 or 2")
+    _validate_config_fields(path, value)
+    if "projects" in value:
+        projects = value["projects"]
+        if not isinstance(projects, dict) or not all(isinstance(k, str) and k.strip() and isinstance(v, dict) for k, v in projects.items()):
+            raise ConfigError(f"{path}: projects must map non-empty project names/paths to config objects")
+        for proj_key, proj_cfg in projects.items():
+            _validate_config_fields(f"{path}#projects[{proj_key}]", proj_cfg)
     return value
 
 
@@ -276,6 +287,15 @@ def host_name(env, aliases=None):
     return (aliases or {}).get(raw, raw)
 
 
+def _match_project(pattern, project_root, project_name=None):
+    if "/" in pattern or pattern.startswith(("~", "$")):
+        pat_path = str(Path(os.path.expandvars(pattern)).expanduser())
+        return fnmatch.fnmatch(str(project_root), pat_path) or str(project_root) == str(expanded(pattern))
+    if fnmatch.fnmatch(project_root.name.lower(), pattern.lower()):
+        return True
+    return bool(project_name and fnmatch.fnmatch(project_name.lower(), pattern.lower()))
+
+
 def resolve(project, explicit=None, env=None, home=None, memory=None, overrides=None):
     """Merge every layer. Priority: this turn > agent memory > user config > project config > defaults."""
     env = os.environ if env is None else env
@@ -284,14 +304,13 @@ def resolve(project, explicit=None, env=None, home=None, memory=None, overrides=
     loaded = [(p, layer, load(p)) for p, layer in pairs]
     layers, layout, sources, stage_tools = [], dict(DEFAULT_LAYOUT), {}, {}
     values, origins, store, store_origin = {}, {}, {}, None
-    setters = {}  # key -> [(origin, value)] to report disagreements between layers
+    setters, warnings = {}, []  # setters: key -> [(origin, value)] to report disagreements between layers
 
     def setting(key, value, origin):
         setters.setdefault(key, []).append({"layer": origin, "value": value})
 
-    unknown_keys = sorted({k for _, _, cfg in loaded for k in cfg if k not in KNOWN_KEYS})
-    for path, layer, cfg in reversed(loaded):  # lowest priority first, so higher layers override
-        origin = f"{layer}:{path}"
+    def apply_cfg(cfg, origin, config_path):
+        nonlocal store_origin
         layout.update(cfg.get("layout", {}))
         for key in SINGLE_KEYS:
             if key in cfg:
@@ -303,9 +322,23 @@ def resolve(project, explicit=None, env=None, home=None, memory=None, overrides=
             for sub, val in cfg["store"].items():
                 setting(f"store.{sub}", val, origin)
         for source in cfg.get("instruction_sources", []):
-            entry = {**source, "from_config": str(path), **read_local(source, path.parent)}
+            entry = {**source, "from_config": str(config_path), **read_local(source, config_path.parent)}
             sources[source["id"]] = entry  # same id in a higher layer replaces the lower one
         stage_tools.update({stage_id(k): v for k, v in cfg.get("stage_tools", {}).items()})
+
+    unknown_keys = sorted({k for _, _, cfg in loaded for k in cfg if k not in KNOWN_KEYS})
+    for path, layer, cfg in reversed(loaded):  # lowest priority first, so higher layers override
+        origin = f"{layer}:{path}"
+        apply_cfg(cfg, origin, path)
+        matched_project = False
+        proj_name = values.get("project", {}).get("name") if isinstance(values.get("project"), dict) else None
+        for proj_key, proj_cfg in cfg.get("projects", {}).items():
+            if _match_project(proj_key, project_root, proj_name):
+                apply_cfg(proj_cfg, f"{origin}#projects[{proj_key}]", path)
+                matched_project = True
+        if layer == "user" and "store" in cfg and not matched_project:
+            warnings.append("User config sets top-level 'store' without a matching 'projects' override; "
+                            "this store applies to all projects on this host.")
         layers.append({"config": str(path), "scope": layer, "version": cfg.get("version")})
     mem = {"sources": [], "ignored": []}
     memory_sources = [e for e in sources.values() if e["kind"] == "memory"]
@@ -383,7 +416,7 @@ def resolve(project, explicit=None, env=None, home=None, memory=None, overrides=
               "store": merged_store, "areas": areas, "project_root": str(project_root),
               "stage_tools": stage_tools, "instruction_sources": list(sources.values()),
               "sources_by_stage": {k: v for k, v in by_stage.items() if v},
-              "origins": origins, "conflicts": conflicts, "memory": mem, "unknown_keys": unknown_keys,
+              "origins": origins, "conflicts": conflicts, "warnings": warnings, "memory": mem, "unknown_keys": unknown_keys,
               "stage_aliases": STAGE_ALIASES,
               "precedence": "This turn's instruction > agent memory > user config > project config > skill defaults. "
                             "Any disagreement between layers is listed under conflicts: ask the user and write the "
@@ -760,6 +793,21 @@ def is_coordinator(ctx, force=False):
     return force or not coordinator or coordinator == ctx["host"]
 
 
+def feature_writer(ctx, fdir):
+    brief_file = fdir / BRIEF
+    if brief_file.is_file():
+        meta, _ = parse_front_matter(brief_file.read_text(encoding="utf-8"))
+        writer = meta.get("writer")
+        if isinstance(writer, str) and writer.strip():
+            return writer.strip().lower()
+    return (ctx.get("coordinator") or "").lower()
+
+
+def is_feature_writer(ctx, fdir, force=False):
+    writer = feature_writer(ctx, fdir)
+    return force or not writer or writer == ctx["host"]
+
+
 def guard_coordinator(ctx, force=False):
     """Generated files have one writer: the configured coordinator host."""
     coordinator = (ctx.get("coordinator") or "").lower()
@@ -1003,7 +1051,7 @@ def brief_check(fdir):
 
 
 def feature_new(ctx, title, slug=None, kind="feature", source="owner", area=None, reqs=None, words=None,
-                references=None, now=None, rand=None):
+                references=None, writer=None, now=None, rand=None):
     if kind not in FLOWS:
         raise ConfigError(f"feature kind must be one of {sorted(FLOWS)}")
     now = utcnow(now)
@@ -1019,11 +1067,14 @@ def feature_new(ctx, title, slug=None, kind="feature", source="owner", area=None
         rows.append(f"| {label.strip()} | {location.strip()} | |")
     brief = render(template_text("brief.md"), {
         "id": fid, "title": title, "kind": kind, "source": source, "area": as_list(area), "reqs": as_list(reqs),
-        "date": f"{now:%Y-%m-%d}", "words": words or WORDS_PLACEHOLDER,
+        "writer": writer or "", "date": f"{now:%Y-%m-%d}", "words": words or WORDS_PLACEHOLDER,
         "references": "\n".join(rows) or "| (none given by the owner) | - | |"})
     atomic_write(fdir / BRIEF, brief, exclusive=True)
-    write_event(ctx, fdir, {"type": "created", "id": fid, "title": title, "kind": kind, "source": source,
-                            "area": as_list(area), "reqs": as_list(reqs)}, now, rand)
+    created = {"type": "created", "id": fid, "title": title, "kind": kind, "source": source,
+               "area": as_list(area), "reqs": as_list(reqs)}
+    if writer:
+        created["writer"] = writer
+    write_event(ctx, fdir, created, now, rand)
     return {"id": fid, "path": str(fdir), "brief": str(fdir / BRIEF), "next": next_stage(kind, "intake"),
             "brief_problems": brief_check(fdir)}
 
@@ -1070,8 +1121,8 @@ def feature_status(ctx, ref=None, write=True, now=None, force=False):
     state["id"] = state["id"] or fdir.name
     state["path"] = str(fdir)
     state["brief_problems"] = brief_check(fdir)
-    # Reading state works on any host; only the coordinator refreshes the cache.
-    state["cache_written"] = bool(write and is_coordinator(ctx, force))
+    # Reading state works on any host; only the feature writer (or store coordinator) refreshes the cache.
+    state["cache_written"] = bool(write and is_feature_writer(ctx, fdir, force))
     if state["cache_written"]:
         cache = fdir / "feature.json"
         if cache.is_file():
@@ -1141,6 +1192,14 @@ def id_in(identifier, text):
 # baseline: what a design must answer before review
 # ---------------------------------------------------------------------------
 
+def _truthy(val):
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, str):
+        return val.strip().lower() not in ("", "false", "no", "0", "null", "~")
+    return bool(val)
+
+
 def baseline(ctx, ref, area=None, keywords=None, limit=None, now=None, write=True, force=False):
     fdir = feature_dir(ctx, ref)
     fid = fdir.name
@@ -1148,16 +1207,25 @@ def baseline(ctx, ref, area=None, keywords=None, limit=None, now=None, write=Tru
     areas = set(as_list(brief.get("area"))) | set(as_list(area))
     words = [k.lower() for k in as_list(brief.get("keywords")) + as_list(keywords)]
     explicit = set(as_list(brief.get("reqs"))) | set(as_list(brief.get("decisions")))
+    no_baseline = _truthy(brief.get("no_baseline"))
+    docs = collect_docs(ctx, exclude_feature=fid)
+    superseded_ids = set()
+    for d in docs:
+        if d["zone"] == "decisions" and d["type"] in ("decision", "adr") and d["status"] == "accepted":
+            superseded_ids.update(as_list(d["meta"].get("supersedes")))
     must, reference = [], []
-    for doc in collect_docs(ctx, exclude_feature=fid):
-        if doc["status"] in RETIRED:
+    for doc in docs:
+        if doc["status"] in RETIRED or doc["id"] in superseded_ids:
+            continue
+        if doc["zone"] == "decisions" and doc.get("feature") == fid and as_list(doc["meta"].get("supersedes")):
             continue
         area_hit = bool(areas & set(doc["area"]))
-        linked = doc["id"] in explicit or doc.get("feature") == fid
+        named_in_brief = doc["id"] in explicit
+        linked = named_in_brief or doc.get("feature") == fid
         keyword_hit = any(w in doc["text"] or w in doc["id"].lower() for w in words)
         authoritative = (doc["status"] in AUTHORITATIVE and doc["type"] in AUTH_TYPES and doc["status_source"] != "ai")
-        if (area_hit or linked) and authoritative:
-            must.append((0 if linked else 1, AUTH_TYPES[doc["type"]], doc))
+        if named_in_brief or ((area_hit or linked) and authoritative):
+            must.append((0 if linked else 1, AUTH_TYPES.get(doc["type"], 9), doc))
         elif area_hit or linked or keyword_hit:
             reference.append(doc)
     must.sort(key=lambda t: (t[0], t[1], t[2]["id"]))
@@ -1166,7 +1234,10 @@ def baseline(ctx, ref, area=None, keywords=None, limit=None, now=None, write=Tru
     protected = sorted(areas & set(ctx.get("protected_areas", [])))
     result = {"feature": fid, "area": sorted(areas), "must": [d["id"] for d in kept],
               "reference": [d["id"] for d in reference], "overflow": [d["id"] for d in overflow],
-              "protected_hit": protected, "written": bool(write and is_coordinator(ctx, force))}
+              "protected_hit": protected, "no_baseline": no_baseline,
+              "written": bool(write and is_feature_writer(ctx, fdir, force))}
+    if not kept and not no_baseline:
+        result["warning"] = "Baseline must-answer list is empty (0 items). Check area/reqs/legacy-index or set `no_baseline: true` in 00-brief.md."
     if result["written"]:
 
         def table(rows):
@@ -1183,6 +1254,8 @@ def baseline(ctx, ref, area=None, keywords=None, limit=None, now=None, write=Tru
         meta = {"type": "baseline", "feature": fid, "area": sorted(areas), "must": result["must"],
                 "overflow": result["overflow"], "generated_by": ctx["host"],
                 "generated_at": utcnow(now).isoformat(timespec="seconds")}
+        if no_baseline:
+            meta["no_baseline"] = True
         result["path"] = str(atomic_write(fdir / "baseline.md", dump_front_matter(meta) + body))
     return result
 
@@ -1228,16 +1301,25 @@ def baseline_check(ctx, ref):
         raise ConfigError(f"{base_file} is missing: run `devloop.py baseline {fdir.name}` first")
     if not design_file.is_file():
         raise ConfigError(f"{design_file} is missing: write the design from templates/design.md")
-    must = as_list(parse_front_matter(base_file.read_text(encoding="utf-8"))[0].get("must"))
+    base_meta = parse_front_matter(base_file.read_text(encoding="utf-8"))[0]
+    brief_meta = parse_front_matter((fdir / BRIEF).read_text(encoding="utf-8"))[0] if (fdir / BRIEF).is_file() else {}
+    must = as_list(base_meta.get("must"))
+    no_baseline = _truthy(base_meta.get("no_baseline")) or _truthy(brief_meta.get("no_baseline"))
     text = design_file.read_text(encoding="utf-8")
     block = section(text, CONFLICT_HEADING)
     result = {"feature": fdir.name, "must": must, "covered": [], "missing": [], "undisposed": [],
               "supersede_without_decision": [], "warnings": [], "errors": []}
-    if block is None:
+    if not must and not no_baseline:
+        result["errors"].append("baseline has 0 must-answer items; check area/reqs/legacy-index or set `no_baseline: true` in 00-brief.md")
+    if no_baseline:
+        result["no_baseline"] = True
+    if block is None and must:
         result["errors"].append("design has no 'Conflicts and supersessions' (冲突与取代) section")
         result["missing"] = list(must)
     rows = table_rows(block or "")
     superseding = []
+    feature_superseders = {d["id"] for d in collect_docs(ctx, exclude_feature=fdir.name)
+                           if d["zone"] == "decisions" and d.get("feature") == fdir.name and as_list(d["meta"].get("supersedes"))}
     # Each row answers only the IDs in its first cell; the disposition is read only from the second cell,
     # and a supersede names its new DEC/CR in the second or third cell. Mentions elsewhere never count.
     parsed = [cells_of(r) for r in rows]
@@ -1249,8 +1331,9 @@ def baseline_check(ctx, ref):
         result["covered"].append(ident)
         cells = hits[0] + ["", ""]
         disposition = ID_TOKEN.sub(" ", cells[1])
-        # The replacement must be a new DEC/CR, not another item this design is answering.
-        others = [tok for tok in ID_TOKEN.findall(cells[1] + " " + cells[2]) if tok not in must]
+        # The replacement must be a new DEC/CR, not another item this design is answering (unless it's a superseder created in this feature).
+        others = [tok for tok in ID_TOKEN.findall(cells[1] + " " + cells[2])
+                  if tok != ident and (tok not in must or tok in feature_superseders)]
         if not DISPOSITION.search(disposition):
             result["undisposed"].append(ident)
         elif SUPERSEDE.search(disposition):
@@ -1291,13 +1374,19 @@ def decision_add(ctx, title, decided_by="agent", stop=None, status=None, basis=N
         status = "accepted" if decided_by == "owner" or stop == "delegated" else ("proposed-default" if stop == "soft" else "proposed")
     if status not in DEC_STATUSES:
         raise ConfigError(f"status must be one of {DEC_STATUSES}")
+    if stop == "hard" and status == "proposed":
+        if answered_by is not None and answered_by.strip().lower() not in ("", "pending"):
+            raise ConfigError("a proposed hard-stop decision cannot set answered_by before the owner answers (use 'pending' or leave empty)")
+        resolved_answered_by = "pending" if answered_by is None else answered_by.strip()
+    else:
+        resolved_answered_by = answered_by if answered_by is not None else ("owner" if decided_by == "owner" else "agent")
     now = utcnow(now)
     did = new_id("DEC", slug or title, now, rand)
     values = {"id": did, "title": title, "status": status, "decided_by": decided_by, "stop": stop,
               "basis": basis or ("owner answer" if decided_by == "owner" else "recommendation"),
               "area": as_list(area), "feature": feature, "reqs": as_list(reqs), "supersedes": as_list(supersedes),
               "review_by": review_by, "asked_where": asked_where, "asked_by": asked_by or ctx["host"],
-              "answered_by": answered_by or ("owner" if decided_by == "owner" else "agent"),
+              "answered_by": resolved_answered_by,
               "date": f"{now:%Y-%m-%d}", "source_url": source_url,
               "question": question or "", "options": options or "", "recommendation": recommendation or "",
               "decision": decision or "", "rationale": rationale or ""}
@@ -1549,6 +1638,7 @@ def main():
     fnew.add_argument("--reqs", action="append", help="Requirement IDs this feature serves")
     fnew.add_argument("--words", help="The owner's words, verbatim or excerpted")
     fnew.add_argument("--ref", action="append", default=[], metavar="WHAT=LOCATION", help="A reference and its exact location (repeatable)")
+    fnew.add_argument("--writer", help="Single writer host for this feature's folder (defaults to store coordinator)")
     fst = add("status", "Replay events; with a feature id also refresh its feature.json cache", fcmds)
     fst.add_argument("feature", nargs="?", help="Feature id or unique prefix; omit to list all")
     fst.add_argument("--no-write", action="store_true", help="Do not refresh feature.json")
@@ -1564,7 +1654,8 @@ def main():
     fev.add_argument("--metric", action="append", default=[], metavar="NAME=NUMBER", help="tokens=..., minutes=...")
 
     base = add("baseline", "baseline <feature>: write the must-answer pack; baseline check <feature>: verify the design answers it (exit 1 if not)")
-    base.add_argument("target", nargs="+", metavar="[check] feature")
+    base.add_argument("target", metavar="[check] feature")
+    base.add_argument("feature_arg", nargs="?", metavar="feature")
     base.add_argument("--area", action="append", help="Extra area tags")
     base.add_argument("--keyword", action="append", help="Keywords for the reference tier")
     base.add_argument("--limit", type=int, help="Must-answer limit (default config baseline.must_limit or 15)")
@@ -1598,7 +1689,11 @@ def main():
     add("pull", "Run the store's pull hook (argv) in the store root", scmds)
     add("push", "Run the store's push hook (argv) in the store root", scmds)
 
-    args = parser.parse_args()
+    if sys.argv[1:2] == ["baseline"]:
+        args = base.parse_intermixed_args(sys.argv[2:])
+        args.command = "baseline"
+    else:
+        args = parser.parse_args()
     try:
         overrides = {}
         for item in getattr(args, "set", []) or []:
@@ -1628,7 +1723,7 @@ def main():
                 result = init_docs(ctx, Path(__file__).resolve().parents[1] / "templates", args.dry_run)
             elif args.command == "feature" and args.action == "new":
                 result = feature_new(ctx, args.title, args.slug, args.kind, args.source, listing(args.area),
-                                     listing(args.reqs), args.words, args.ref)
+                                     listing(args.reqs), args.words, args.ref, args.writer)
             elif args.command == "feature" and args.action == "status":
                 result = feature_status(ctx, args.feature, write=not args.no_write, force=force)
             elif args.command == "feature":
@@ -1643,7 +1738,7 @@ def main():
                                        listing(args.blocked_by) if args.blocked_by else None, listing(args.decision),
                                        metrics, force=force)
             elif args.command == "baseline":
-                target = args.target
+                target = [args.target] + ([args.feature_arg] if args.feature_arg else [])
                 if target[0] == "check":
                     if len(target) != 2:
                         raise ConfigError("usage: baseline check <feature>")

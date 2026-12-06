@@ -8,6 +8,8 @@ source: {{source}}
 area: {{area}}
 reqs: {{reqs}}
 keywords: []
+no_baseline: false
+writer: {{writer}}
 date: {{date}}
 source_url:
 tracker_item:

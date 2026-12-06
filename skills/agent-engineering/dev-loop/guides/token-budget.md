@@ -6,7 +6,7 @@ A large context is evidence to investigate, not proof that restarting is cheaper
 
 ## Measure by host
 
-- **Codex:** follow the [Codex adapter](codex.md). Use `model-routing/scripts/usage.py
+- **Codex:** follow the [Codex adapter](adapters/codex.md). Use `model-routing/scripts/usage.py
   codex --path <rollout>` snapshots and `diff`; aggregate task-owned parent/child
   sessions once. Do not apply Claude cache settings or savings to Codex.
 - **Claude Code:** `model-routing/scripts/claude_usage.py --day <YYYY-MM-DD>` reads

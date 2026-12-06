@@ -1,6 +1,35 @@
 # Diagrams
 
-## The loop
+## The v2 pipeline
+
+```mermaid
+flowchart TD
+    S["Owner: 'use dev-loop to build X'<br/>(idea / design pack / reference repo / bug)"] --> P0[P0 intake<br/>tracker entry + 00-brief.md]
+    P0 -->|bug / patch| P2
+    P0 --> P1{research needed?}
+    P1 -- yes --> R[P1 research]
+    P1 -- no --> P2
+    R --> P2[P2 baseline<br/>devloop.py baseline]
+    P2 --> P3[P3 requirements<br/>CR files]
+    P3 --> P4[P4 design<br/>conflicts and supersessions table]
+    P4 --> BC{baseline check}
+    BC -- missing rows --> P4
+    BC -- ok --> P5[P5 design review]
+    P5 -- P1 open --> P4
+    P5 --> P6[P6 decide<br/>DEC per decision]
+    P6 --> P7[P7 plan<br/>slices, blocked_by]
+    P7 --> P8[P8 implement<br/>every ready slice in parallel<br/>devlog per slice]
+    P8 --> P9[P9 verify for real, right away]
+    P9 --> P10[P10 code review]
+    P10 --> P11[P11 merge, local]
+    P11 --> P12[P12 report with screenshots]
+    P12 --> P13[P13 close-out<br/>trace, index, START-HERE]
+    P6 -. soft: ask, keep going .-> O((Owner))
+    P6 -. hard: only dependent slices wait .-> O
+    PT((patrol)) -. preflight, ready slices, daily summary .-> P8
+```
+
+## The loop (v1)
 
 ```mermaid
 flowchart TD
@@ -69,7 +98,7 @@ flowchart LR
                               │ accepted
                               ▼
   RESEARCH STORE ◄─ symlink ─ references/   (not in git)    docs/research/  (public-safe evidence)
-  (Google Drive: discussions,                                      │
+  (synced drive: discussions,                                      │
    concept pictures)                                                ▼
                          docs/decisions/  ──►  docs/plans/ + docs/adr/  ──►  code lanes
                                  │                    │                          │

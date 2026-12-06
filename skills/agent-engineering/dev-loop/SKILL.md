@@ -1,87 +1,93 @@
 ---
 name: dev-loop
-description: An orchestrator-run development process. The owner drops requests (wishes, bugs, features) into any inbox (Notion, GitHub Projects, a local file); one main agent session records, designs, reviews, slices into parallel lanes, delegates to subagents or other agent CLIs, verifies, merges and reports. Defines the development loop, the docs/ project layout (specs, plans, decisions, research, private references), the 30-minute self-review, and a config file that points to the user's own custom rules and per-stage patches. Use when starting or restructuring a project's workflow, orchestrating multi-task work, setting up docs/ conventions, or when the user mentions wishes, backlog, work register, lanes, or a reflect cron.
+description: One-sentence-to-delivery development pipeline run by one coordinating agent. "Use dev-loop to build X" (an idea, a design pack, a reference repo, a bug) goes through intake, research, requirements, a baseline of earlier decisions, design, review, decisions, parallel slices, real verification, merge, report and close-out, entering at any step. Requirements and user stories are the main line; one file per decision (who decided, where, why); a docs store in a repo, git, synced drive or bucket; devlog per slice, final report with screenshots; questions asked without stopping work. Tool-agnostic adapters, layered config with agent memory on top. Use when setting up or running a project workflow or docs layout, or when the user mentions dev loop, requirements, PRD, user stories, decision log, ADR, baseline, devlog, report, slices, lanes or patrol. 中文：开发流程、一句话开发、需求、用户故事、决定记录、设计评审、切片并行、开发日志、最终报告、文档目录、复刻参考软件。
 ---
 
-# Dev loop
+# Dev loop v2
 
-The owner states what they want; the main agent turns it into verified, merged work and keeps the record. The process is the point, not the tools: any ticket system, review model, or agent CLI that can be reached will do, including a plain local file.
+The owner says what they want; the coordinating agent turns it into verified, merged work and keeps the record. The process is the point, not the tools: any tracker, agent CLI, reviewer or storage the user can reach will do, including plain files in the repo.
 
-Use the guides as defaults. The user's own rules, kept wherever they like, **patch** them (section 1).
+## Start in one sentence
 
-## 1. Resolve the user's configuration first
+> "Use dev-loop to build X." X can be an idea, a link to an external design pack, a reference repository, or a bug.
 
-At the start of a session, and after the user changes a preference:
+1. Resolve the configuration: `python3 <skill>/scripts/devloop.py resolve --project <root> [--memory <your memory file>]`. Read `origins` (where each key came from) and `conflicts`. Any conflict: ask the user once, write the answer into the layer they choose.
+2. No docs store yet: `devloop.py init-docs --project <root>` (never overwrites).
+3. `devloop.py feature new --title "X" --words "<owner's words>" --ref "<what>=<exact location>"`, then follow `next` from `devloop.py feature status <id>` until a stop or the end.
 
-1. Run `python3 <skill-folder>/scripts/devloop.py resolve --project <project-root>` (read-only). Without a shell, follow the lookup order in [customization](guides/customization.md).
-2. Read the result: the wish **inbox**, the **research store**, the **layout** (where each kind of file lives), the review and reflect settings, and the **instruction sources**.
-3. Fetch every source marked `fetch_required` with whatever tool reaches it (Notion MCP, Drive, `aws s3 cp`, `curl`, `gh`). Local files are already inlined. If a source cannot be reached, say so and continue with defaults; do not invent its content.
-4. Apply each source at the stages it names. `append` adds to the stage's default guide, `replace` overrides it, `skip` turns the stage off. The newest explicit user instruction beats every file.
+Without a scheduler the pipeline runs in this session up to the next hard stop; `feature status` always prints the next step, and "continue" resumes.
 
-No configuration means defaults plus a short setup conversation ([customization](guides/customization.md)): where wishes go, where research lives, which docs paths to use, who reviews, and **which spec, plan, review, TDD and worktree tools the user already uses** (ask; `devloop.py discover` lists what is installed as options). The user's habits win. This skill fixes the loop and its gates, not the tools ([tooling](guides/tooling.md)). Persist the answers before the first delegation. Configuration holds locators and preferences, never credentials.
+## Stages
 
-A new session needs no re-teaching: tools, review rules, constraints, layout and language all live in the config. Session-start order is in [tooling](guides/tooling.md).
+| # | Stage (id) | Produces | Exit gate |
+|---|---|---|---|
+| P0 | intake | `00-brief.md`: owner's words, every reference with its exact location; tracker entry | Brief complete (`feature status` shows no `brief_problems`) |
+| P1 | research (only when needed) | `research/` notes: this repo, reference repo (license first), external packs | Every point of the brief has evidence |
+| P2 | baseline | `baseline.md`: requirements, decisions, designs this work must answer | Generated |
+| P3 | requirements | `changes/CR-*.md` for new or changed REQ/US | CRs written; behavior changes asked (non-blocking) |
+| P4 | design | `design.md` with a *Conflicts and supersessions* table | `baseline check` passes |
+| P5 | design_review | Independent review(s) | No open P1 |
+| P6 | decide | One `DEC-*.md` per decision | Hard stops answered or their slices parked |
+| P7 | plan | `plan.md` slice table: write set, deps, blocking DEC, acceptance command | Every slice has an acceptance command |
+| P8 | implement | Commits; one devlog per slice | Slice tests pass, negative control shown |
+| P9 | verify | Real runs and screenshots right after the feature works | Status level stated |
+| P10 | code_review | Review of a coherent batch | No open P0/P1 or round limit |
+| P11 | merge | Local merge | Tests green after merge |
+| P12 | report | `report/report.md` with screenshots (HTML optional) | Report linked to the owner |
+| P13 | close_out | Trace, decision index, START-HERE regenerated; tracker closed; worktrees cleaned | Records current |
 
-## 2. The loop
+Bugs and small patches take the fast path: intake -> baseline (related decisions only) -> implement -> verify -> merge -> devlog. Enter at any stage: an owner-approved design starts at P4 or P5. Old v1 stage ids still work as aliases (`intent`, `record` -> intake, `slice` -> plan, `reflect` -> patrol). Full gates: [pipeline](guides/pipeline.md).
 
-A picture is in [diagrams](guides/diagrams.md).
+## Stops: ask without stopping
 
-```
-0 intent -> 1 record -> 2 design -> 3 design review -> 4 slice into lanes
-   -> 5 implement -> 6 verify for real -> 7 code review -> 8 merge
-   -> 9 deploy -> 10 close out -> 11 reflect (every 30 min) -> back to 0
-```
+- **Hard stop (rare; waits for the owner):** security, permission, pairing or trust-model changes; breaking wire-protocol changes; licensing; spending money; sending data out; push, publish or release; destructive migration; overturning an accepted owner decision. Only the slices that depend on it wait.
+- **Soft stop (ask now, keep working):** everything else worth the owner's view, including changes to existing product behavior. Ask immediately in the configured place (multiple choice with a recommendation), continue on the recommendation, record a DEC with `decided_by: agent`, `basis: recommendation`. The owner may overturn it any time.
+- **Delegated:** implementation choices. Record a DEC; do not ask.
 
-Stage ids for patches: `intent record design design_review slice implement verify code_review merge deploy close_out reflect`. Details and exit gates are in [the loop](guides/loop.md). The shape:
+New requirements that do not change existing behavior are not asked: write a CR. Device verification happens right after each feature; only tests that need the owner present are scheduled. Details: [decisions](guides/decisions.md).
 
-- **Intent and record:** write the request in the owner's words into the inbox and the decision log before acting. A request that exists only in chat is lost at the next context compaction.
-- **Design (when new or risky):** look at what exists first, then a plan with goal, non-goals, mechanism, failure modes, limits with numbers, lane breakdown with write sets, test plan. Note where it is weakest.
-- **Reuse context across related work.** Share common planning and review context across features; read changes and affected dependencies before reopening unchanged material. Use the [context reuse rules](guides/token-budget.md#reuse-context-before-reading-again) for freshness and batch boundaries.
-- **Review is configurable.** Which reviewer, how, how many rounds, and for which risk levels come from the config. See [review](guides/review.md).
-- **Lanes:** prefer batching related or low-coupling tasks in a shared project worktree/branch to preserve warm build caches and avoid one-worktree-per-task churn; split a separate branch/worktree only for conflicting parallel write sets, risky isolation, or cross-host builds. Independent parallel writers never share mutable files.
-- **Implement:** tests first and watch them fail; for a safeguard, break it once on purpose (negative control).
-- **Verify for real:** green tests are not "it works". Say what was not verified.
-- **Daily Dev Log & Evidence Report (Google Drive, never in Git):** at every milestone (implementation/real-device verification with populated screenshots or recordings, review `GO`, local merge, or blocker), incrementally record an atomic entry and copy all media assets into the synced Google Drive `Daily-Reports/YYYY-MM-DD/` HTML report (e.g., via `daily-evidence-report` `record_entry.py`, supporting an interactive lightbox carousel with `ArrowLeft`/`ArrowRight` navigation). Never commit daily dev-log reports, screenshots, or recordings into a Git repository.
-- **Merge and close out:** local merge, then update register, decisions, follow-ups, backlog, daily Drive evidence report, and journal in the same session. Push, release and publication stay with the owner unless the config says otherwise.
+## Reading order (for every agent)
 
-## 3. Capture every request; one session, many tasks
+`00-START-HERE.md` -> `30-Architecture/OVERVIEW.md` -> `10-Requirements/PRD.md` -> the relevant REQ/US -> accepted decisions -> final designs -> research only for evidence. Research is never authority; only `final` designs and `accepted` decisions constrain implementation.
 
-The owner sends wishes and bugs in chat at any moment. **Before doing anything with a request, append it to the intake log** (verbatim words, kind, size), then triage: small fixes become *patches* in a plain list (no issue needed), big items become *lanes* (branch, worktree, register row, PR if the project uses them). Never lose earlier work to the newest request: the main session stays the coordinator, delegates the new item, and states what is still running. Full rules in [intake](guides/intake.md).
+## Configuration: where it comes from
 
+Highest first: **this turn's instruction > agent memory > user config (`~/.config/dev-loop/config.json`) > project config (`.dev-loop/config.json`, shared through git) > defaults.** Agent memory or instruction files (CLAUDE.md, AGENTS.md, memory entries) carry settings in a fenced ```` ```dev-loop ```` JSON block; pass them with `--memory`. Configuration holds locations and preferences, never credentials. Details: [customization](guides/customization.md).
 
-Keep one main session per project that owns all lanes. Delegate a bounded task or related batch to a subagent or to another agent CLI (see [roles and briefs](guides/roles-and-briefs.md); choosing models is the job of the `model-routing` skill, which this skill defers to). Group work that benefits from the same context before choosing workers. Start independent lanes together within the user's concurrency and spending limits; account for duplicated discovery when deciding whether another worker helps.
+The defaults need nothing installed: docs in the repo's `docs/`, git as the store, `TASKS.md` as the tracker, the host's subagents as executors, questions in chat, Markdown reports. A synced drive, a tracker such as GitHub Issues or Orca, a scheduler and a web-chat reviewer are adapters ([trackers](guides/trackers.md), [storage](guides/storage.md)); `examples/profiles/` has a zero-dependency profile and a drive-plus-orchestrator profile.
 
-**Concurrency is a ceiling, never a floor.** Start a lane only for a ready task with acceptance criteria, a disjoint write set, sufficient memory headroom for any build and review capacity; zero running lanes is fine when nothing qualifies. Verify and integrate finished work before opening new work, keep the orchestrator on a digest of at most about 5 KB, resume one worker per area, stop after the same error twice without new evidence, and keep about 20% quota in reserve. Full rules: [throughput](guides/throughput.md) (owner decision 2026-11-16; it replaces any "keep N lanes live" rule).
+## Always
 
-Use bounded worker briefs with context manifests, reuse useful task context, and hand off when warranted. Select concurrency and model/effort through user policy, rather than maximizing worker count. For Codex, read the [Codex adapter](guides/codex.md) for fresh/fork/resume and custom-agent support. Measurement and host-specific options are in [token budget](guides/token-budget.md).
-
-## 4. Reflect every 30 minutes
-
-A scheduled self-review stops requests from being lost. Run `devloop.py preflight` first: it checks intake, worktrees and the register without a model call, and the orchestrator only wakes when it reports `wake: true`. It re-reads the register, decision log, backlog index and follow-ups, lists running agents (flagging those silent for over an hour), finds what the owner said that is neither done nor registered, launches independent work, merges finished lanes, updates the files, and answers with one table plus what happens next. Prompt and table in [reflect](guides/reflect.md); set up the schedule with the harness's cron or scheduler.
-
-## 5. Project layout
-
-Tracked docs (`docs/decisions`, `plans`, intake log, `adr`, `backlog`, `research`, `handbook`, the register, review follow-ups, `.journal`) and untracked private material (`references/` possibly symlinked to a cloud drive, `artifacts/`, private tooling) have fixed roles. Paths are overridable. Run `python3 <skill-folder>/scripts/devloop.py scaffold --project <root> --dry-run`, then without `--dry-run`; it never overwrites. Conventions: [project layout](guides/project-layout.md).
-
-## 6. End every reply with what happens next
-
-Continuing, finished, blocked on what, or a choice with a recommendation. The owner should never have to ask "so what now?". Report outcomes faithfully, including what was not run.
+- **Capture before acting.** Every request goes into the tracker and, if significant, a brief, before work starts ([intake](guides/intake.md)).
+- **Look before you design.** The baseline is a hard gate; supersession is a decision ([baseline](guides/baseline.md)).
+- **Run every ready slice.** All slices that are ready and have acceptance criteria start in parallel, up to device and quota limits; with none ready, advance planning or review, but never invent work ([throughput](guides/throughput.md)).
+- **Tests first; negative control for safeguards; green tests are not "it works".**
+- **One fact, one file; one writer per file; IDs with a random tail** ([storage](guides/storage.md)).
+- **Devlog per slice, report per feature** ([reporting](guides/reporting.md)).
+- **End every reply with what happens next.** Continuing, finished, blocked on what, or a choice with a recommendation.
 
 ## Guides
 
-- [Diagrams](guides/diagrams.md): the loop, the roles and where files live, as Mermaid and ASCII.
-- [Tooling](guides/tooling.md): stage contract, choosing the user's own spec/plan/review tools, session-start routine.
-- [Intake](guides/intake.md): capture-before-acting, patch vs lane triage, board check, focus stack.
-- [The loop](guides/loop.md): stages, entry/exit gates.
-- [Project layout](guides/project-layout.md): where files go, tracked vs private, naming.
-- [Roles and briefs](guides/roles-and-briefs.md): who does what, worker brief template, standing constraints.
-- [Review](guides/review.md): configurable design and code review, round limit, findings handling.
-- [Reflect](guides/reflect.md): the periodic self-review.
-- [Customization](guides/customization.md): config file, instruction sources, stage patches, setup conversation.
-- [Codex adapter](guides/codex.md): worker TOML template, actual host capabilities, fresh/fork/resume and usage measurement.
-- [Worker runtime](guides/worker-runtime.md): environment split — use native Orca (`orca worktree create` / `orca orchestration` / `orca terminal`) inside Orca and forbid new `hc`; use `hc` only in standalone non-Orca harnesses.
-- [hc runtime](guides/hc-runtime.md): visible, named background workers with `herdr-core` (`hc`) for non-Orca harnesses only, blocking waits, labels that link a worker to a task.
-- [Throughput](guides/throughput.md): when to start a lane, dynamic memory-based build concurrency, close before you open, thin orchestrator, batched checks, five status levels.
-- [Token budget](guides/token-budget.md): what makes orchestration expensive, how to measure it, the levers.
-- [Failure modes](guides/failure-modes.md): problems already seen and their fixes.
-- Templates in `templates/`, a full config in `examples/config.full.json`.
+| Guide | For |
+|---|---|
+| [pipeline](guides/pipeline.md) | Stages, entry points, gates, fast path, abandon and retry |
+| [intake](guides/intake.md) | Capture-before-acting, brief, tracker, board check |
+| [requirements](guides/requirements.md) | REQ/US/CR rules, trace, drift check |
+| [baseline](guides/baseline.md) | Baseline pack, conflict table, mechanical check |
+| [decisions](guides/decisions.md) | Hard/soft/delegated, DEC files, asking without stopping |
+| [docs-layout](guides/docs-layout.md) | Folder structure and README rules; kind vs feature |
+| [storage](guides/storage.md) | Store, front matter, IDs, single writer, conflict copies, SYNC-CANARY |
+| [trackers](guides/trackers.md) | Tracker, Executor, Scheduler, Asker, Publisher, Reviewer contracts |
+| [reporting](guides/reporting.md) | Devlog, final report, daily summary |
+| [review](guides/review.md) | Review config, reviewer adapters (web-chat, CLI, subagent) |
+| [reference-repo](guides/reference-repo.md) | Rebuilding features from a reference project: license, clean-room, feature map |
+| [migration](guides/migration.md) | Moving old docs in batches with a manifest |
+| [loop](guides/loop.md) | Implementation-stage rules (v1 loop, still valid) |
+| [throughput](guides/throughput.md), [token budget](guides/token-budget.md) | Concurrency, cost |
+| [roles and briefs](guides/roles-and-briefs.md), [tooling](guides/tooling.md), [customization](guides/customization.md) | Who does what, user tools, config |
+| [reflect](guides/reflect.md) | The patrol: cheap preflight, then act |
+| [worker runtime](guides/worker-runtime.md), [hc runtime](guides/hc-runtime.md), [codex](guides/codex.md), [agy](guides/agy.md) | Host-specific worker adapters |
+| [project layout](guides/project-layout.md) | v1 repo layout (decisions, plans, register) for existing projects |
+| [diagrams](guides/diagrams.md), [failure modes](guides/failure-modes.md) | Pictures; problems already seen |
+
+Templates are in `templates/` (brief, design, plan, devlog, report, DEC, CR, REQ, US, feature events, TASKS, `docs-root/`).

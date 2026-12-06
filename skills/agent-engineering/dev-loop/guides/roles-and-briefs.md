@@ -4,8 +4,8 @@
 
 | Role | Does | Never |
 |---|---|---|
-| Owner | Product, public API, security and permission, licensing, publication, destructive migration, cost decisions; real-machine acceptance; push and release. | Is not asked about routine choices. |
-| Orchestrator (main session) | Intake, design tree, decision log, register, slicing, briefs, approval, merge, cleanup, reviewing every worker result with the diff plus a scripted check. | Does not implement large tasks a worker could; does not let a worker write the decision log. |
+| Owner | Hard-stop decisions (security and permission, licensing, publication, destructive migration, spending, data egress); overturning soft decisions; checks that need them present; push and release. | Is not asked about routine choices; soft questions never stop work. |
+| Coordinator (main session) | Intake, briefs, baseline, design tree, decisions, events, generated indexes, slicing, worker briefs, approval, merge, report, cleanup, reviewing every worker result with the diff plus a scripted check. The only writer of generated files. | Does not implement large tasks a worker could; does not let a worker write decisions or events. |
 | Planner | Spec and executable plan. | Does not approve its own plan. |
 | Executor | Implements one reviewed plan inside its write set. | Does not design, widen scope, re-tier, delegate, or edit the decision log. |
 | Reviewer | Independent verdict on a plan or a change. | Does not edit unless the user configured it to. |
@@ -32,6 +32,8 @@ For Codex, follow the [Codex adapter](codex.md); use the TOML worker template on
 
 ```text
 Goal: <one bounded outcome>
+Feature / slice: <F-id> / <slice>; brief: <path to 00-brief.md>
+References to use: <each with its exact location, from the brief>
 Read first: <plan file + task>, <standing rules file>
 Context manifest: <files to read first>, <symbols>, base commit <sha>
 Reuse on follow-up: <manifest / prior findings>, last inspected <sha + dirty-state notes>, delta <range / paths>
@@ -43,7 +45,8 @@ Standing constraints: <copied from the project's constraints list>
 Execute exactly as written; do not re-tier or delegate. If a tool is refused, use
 another approved tool rather than skipping the step. Run every command in the
 foreground or use host-managed jobs with completion tracking. Keep a per-task RED/GREEN log
-at <scratch>/<lane>/LOG.md. Stage exact paths when committing.
+at <scratch>/<lane>/LOG.md. Write the devlog (templates/devlog.md) at <devlog path>; its header cites
+the brief and the references used. Stage exact paths when committing.
 Use focused searches and avoid overlapping reads; do not load huge unrelated files.
 Use host completion notifications or wait APIs rather than sleep-polling.
 If blocked or nearing the host/project budget, write a handoff note

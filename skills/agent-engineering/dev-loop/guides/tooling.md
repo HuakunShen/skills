@@ -6,15 +6,18 @@ This skill defines **what each stage must produce and when it may exit**. It doe
 
 | Stage | Must produce | Exit gate | Typical tools (examples only) |
 |---|---|---|---|
-| intent | Intake row per request | No row left at `captured` | any |
-| design | Spec or design with goal, non-goals, mechanism, failure modes, limits, weakest point | Owner-only decisions resolved | OpenSpec, spec-kit, superpowers brainstorming, plain `docs/plans` |
-| plan (inside design/slice) | Executable plan: tasks, write sets, tests, order | A fresh executor could run it verbatim | superpowers writing-plans, OpenSpec tasks, plain markdown |
-| design_review | Independent verdict + findings handled | No open P1 | codex/other CLI, review skill, another model |
-| slice | Lanes with briefs and disjoint write sets | Register updated | Inside Orca: `orca worktree create` / `orca orchestration`; outside Orca: `worktree` skill, `git worktree`, `hc` |
-| implement | Commits on the lane branch with RED/GREEN log | Negative control shown | TDD skill, executing-plans, any agent CLI |
-| verify | Evidence of real behavior + not-run list | Claims match evidence | project test commands |
+| intake (`intent`, `record`) | Tracker entry per request; `00-brief.md` for significant ones | Brief complete | any |
+| research | Evidence notes | Brief's points covered | web search, code search, reference clones |
+| baseline | `baseline.md` | Generated | `devloop.py baseline` |
+| requirements | CR files | Written; behavior changes asked | plain markdown, spec tools |
+| design | Design with goal, non-goals, mechanism, failure modes, limits, conflicts table, weakest point | `baseline check` passes | OpenSpec, spec-kit, superpowers brainstorming, plain markdown |
+| design_review | Independent verdict + findings handled | No open P1 | subagent, CLI, web-chat reviewer, review skill |
+| decide | DEC files | Hard stops answered or their slices blocked | `devloop.py decision add` |
+| plan (`slice`) | Executable slice table: write sets, tests, order | A fresh executor could run it verbatim | superpowers writing-plans, OpenSpec tasks, plain markdown; worktrees via the host (`git worktree`, Orca inside Orca, `hc` outside) |
+| implement | Commits with RED/GREEN log; devlog per slice | Negative control shown | TDD skill, executing-plans, any agent CLI |
+| verify | Evidence of real behavior + not-run list | Level stated | project test commands, device runs |
 | code_review | Verdict + findings handled | No open P0/P1 or round limit reached | as design_review |
-| merge / close_out | Merged branch, updated records | Register, decisions, follow-ups current | git, gh |
+| merge / report / close_out | Merged branch, report, regenerated records | Records current | git, gh, `devloop.py req trace / decision index / start-here` |
 
 A tool fits a stage when it produces the stage's artifact and respects its gate. If a tool's own workflow adds steps (for example OpenSpec's propose/apply/archive), keep them; map them onto the contract and record the mapping in `stage_tools`.
 
@@ -42,7 +45,7 @@ A tool fits a stage when it produces the stage's artifact and respects its gate.
 At the start of every session the orchestrator does this, in order:
 
 1. `devloop.py resolve` and fetch remote instruction sources ([customization](customization.md)).
-2. Read the register, the intake log (non-terminal rows), the decision log tail and the follow-ups.
+2. Read `00-START-HERE.md`, the tracker's open entries and `devloop.py feature status` (v1 projects: the register, intake log, decision log tail and follow-ups).
 3. Read `stage_tools`; if a stage that is about to run has none, ask once and save.
 4. State the board in a few lines: what is running, what is owed, what is next.
 

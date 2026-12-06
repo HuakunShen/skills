@@ -1,0 +1,54 @@
+{
+  "version": 2,
+  "scope": "user",
+  "project": {"name": "<project>", "summary": "<one sentence>"},
+  "language": "<en|zh|...>",
+  "coordinator": "<coordinator-host>",
+  "store": {
+    "root": "<drive-root>/projects/<project>",
+    "paths_by_host": {
+      "<host-a>": "<host-a drive mount>/projects/<project>",
+      "<host-b>": "<host-b drive mount>/projects/<project>"
+    },
+    "host_aliases": {"<hostname -s of host-a>": "<host-a>"},
+    "sync": {"pull": null, "push": null, "by": "script"},
+    "canary_max_age_minutes": 15
+  },
+  "tracker": {
+    "kind": "orca",
+    "notes": "One Orca item per feature (description links the feature folder); slices as orchestration tasks with --parent/--deps; a decision gate per hard stop. worker-start --item cannot be combined with --on: link remote workers to the item afterwards."
+  },
+  "executor": {
+    "kind": "orca-orchestration",
+    "notes": "orca orchestration worker-start; --on <server> for heavy builds after checking orca host list --json and target RAM. Never start hc inside Orca."
+  },
+  "scheduler": {
+    "kind": "orca-automation",
+    "notes": "One automation per project, not per feature: run devloop.py preflight and store check --write-canary; wake the model only when a gate can move."
+  },
+  "asker": {
+    "kind": "orca-item",
+    "cadence": "immediate",
+    "blocking": false,
+    "notes": "Post to the item's needs-you list as multiple choice with a recommendation; keep working on the recommendation."
+  },
+  "publisher": {
+    "kind": "drive-and-page",
+    "format": "md",
+    "notes": "Report in the feature's report/ folder on the drive; optionally a shared page link for the owner."
+  },
+  "review": {
+    "reviewers": [
+      {"id": "fresh", "kind": "subagent"},
+      {"id": "cli-second", "kind": "cli", "command": ["<reviewer-cli>", "exec", "-s", "read-only", "-"], "use_for": ["protected_areas"]},
+      {"id": "web", "kind": "web-chat", "source_doc": "40-Research/reviewer-sessions.md", "notes": "session URL recorded in the drive only; opened with the built-in browser where the owner is logged in"}
+    ],
+    "round_limit": 3
+  },
+  "protected_areas": ["security", "permissions", "pairing", "trust", "wire-protocol", "egress", "licensing", "billing", "data-migration", "release"],
+  "protected_paths": ["*/auth/*", "*/permit*", "*/pairing/*"],
+  "allow": {"push": false, "deploy": false, "spend": false},
+  "instruction_sources": [
+    {"id": "agent-memory", "kind": "memory", "uri": "<path to the agent's memory or instruction file>", "applies_to": ["all"]}
+  ]
+}

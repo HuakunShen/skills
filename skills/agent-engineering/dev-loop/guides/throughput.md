@@ -1,26 +1,32 @@
 # Throughput: finish verified work, not keep agents busy
 
-Owner decision 2026-11-16. This guide replaces the earlier "keep at least 5 (or 6) lanes live" rule. The goal is the most **verified** user-visible work per week, per quota and per owner minute. Busy agents, commit counts and lane counts are not the goal.
+The goal is the most **verified** user-visible work per week, per quota and per owner minute. Busy agents, commit counts and lane counts are not the goal.
 
-Why it changed: a lane-count floor made the orchestrator invent low-value tasks to fill slots, rebuild the ready queue again and again (kunkun had 30 READY-QUEUE files in five days), and a Stop hook kept pushing for more lanes after the real queue was empty. Large status files were also re-read on every session start and after every compaction.
+## 1. The concurrency rule
 
-## 1. Concurrency is a ceiling, never a floor
+Owner decision 2026-12-06, replacing both the 2026-11-16 "concurrency is a ceiling" wording and the later "never leave anything idle, run as much in parallel as possible" instruction, which contradicted each other:
 
-Start a lane only when all of these hold:
+> **Every slice that is ready and has acceptance criteria starts now, all of them in parallel, limited only by devices and quota. When nothing is ready, advance planning, decisions or review instead. Never invent a task to fill capacity.**
 
-- a ready task with written acceptance criteria and no open owner decision;
+So: no idle capacity while ready work exists, and no filler work when it does not. Device and quota limits remain ceilings; there is no minimum number of running slices.
+
+History: a lane-count floor once made the orchestrator invent low-value tasks, rebuild the ready queue again and again (30 queue files in five days in one project), and a Stop hook pushed for more lanes after the real queue was empty. The opposite reading ("concurrency is a ceiling") then left ready work waiting. The rule above keeps what each got right.
+
+A slice is ready when all of these hold:
+
+- written acceptance criteria, and no hard-stop decision it is `blocked_by` (soft decisions never block; work continues on the recommendation);
 - a write set that does not overlap a running lane;
 - sufficient memory headroom on the target machine if it builds (never hardcode "only 1 build per machine" — evaluate dynamically from total RAM, available memory/swap, and estimated build peak; serialize only on a shared writable build directory or when RAM headroom is tight; see section 1a);
 - review capacity for its result, and quota left after the reserve (section 6).
 
-No minimum lane count. Zero running lanes is a valid state when nothing meets the bar; say so in one line and stop. Never create a task to fill a slot. Never start a read-only audit only to refill a queue: rebuild the queue at most once per day, by updating one queue file, not by writing a new one.
+Start all of them. When none qualifies, do the next useful planning step (baseline, design, decisions for the next feature) or a pending review, and say so in one line. Never create a task to fill a slot, and never start a read-only audit only to refill a queue: rebuild the queue at most once per day, by updating one file, not by writing a new one. `devloop.py feature status` lists `ready_slices` per feature.
 
 ### 1a. Dynamic memory-based build concurrency (no fixed 1-build cap)
 
 Do not hardcode "only 1 heavy build per machine". Different machines have different memory budgets, and available RAM fluctuates with active editors, agents, simulators, and parallel builds.
 
 1. **Check the target machine's RAM, available memory, and Swap first:**
-   - Owner hosts span multiple memory tiers (**16 GB / 24 GB / 48 GB / 64 GB+**). Never apply a 16 GB ceiling to a 48 GB or 64 GB machine, and never assume a 16 GB machine can absorb multiple link steps without checking.
+   - Hosts span multiple memory tiers (**16 GB / 24 GB / 48 GB / 64 GB+**). Never apply a 16 GB ceiling to a 48 GB or 64 GB machine, and never assume a 16 GB machine can absorb multiple link steps without checking.
    - Inspect live headroom before launching a build:
      - **macOS:** `sysctl -n hw.memsize`, `memory_pressure`, `vm_stat`, `sysctl vm.swapusage` (and inside Orca, `orca diagnostics memory --json` for Orca and managed terminal footprints).
      - **Linux:** `free -h` or `/proc/meminfo` (`MemTotal`, `MemAvailable`, `SwapTotal` / `SwapFree`).
@@ -30,7 +36,7 @@ Do not hardcode "only 1 heavy build per machine". Different machines have differ
    - **JS/TS/Python lint/typecheck/tests:** usually **<1–2 GB**, though large monorepo `tsc`/bundler runs still count on 16 GB hosts.
 3. **Decide whether to run concurrently, serialize, or offload:**
    - **Ample headroom & batching:** Batch related or low-coupling tasks inside a shared project worktree with one combined build/test pass to preserve caches and avoid one-worktree-per-task churn. When truly disjoint parallel lanes exist and free/reclaimable RAM (minus OS reserve and already-running builds/agents) comfortably covers peak build memory with low swap pressure, **run builds concurrently** in isolated worktrees/build directories.
-   - **Tight headroom or rising swap:** On smaller machines (e.g. 16 GB / 24 GB) or under active memory pressure, **serialize** heavy builds on that host (or bound per-build jobs such as `CARGO_BUILD_JOBS`), **or offload** the build lane to an idle / large-memory machine (such as **`ufo`**): in Orca, check `orca host list --json` and dispatch via `orca orchestration worker-start --on <server>` (or `orca worktree create --environment <server>`).
+   - **Tight headroom or rising swap:** On smaller machines (e.g. 16 GB / 24 GB) or under active memory pressure, **serialize** heavy builds on that host (or bound per-build jobs such as `CARGO_BUILD_JOBS`), **or offload** the build lane to an idle large-memory machine: in Orca, check `orca host list --json` and dispatch via `orca orchestration worker-start --on <server>` (or `orca worktree create --environment <server>`); elsewhere, use whatever remote executor the config names.
    - **Shared writable build directory:** Regardless of RAM, avoid concurrent writes into the exact same Cargo `target/` or Swift `.build` / `DerivedData` directory (isolate per-build target dirs on external/data storage when running in parallel, or serialize builds sharing one writable build dir).
 
 ## 2. Close before you open
@@ -73,7 +79,7 @@ A brief carries: task id, base commit, write set, files and symbols to read firs
 
 ## 8. Status has five levels
 
-Record each feature as implemented, unit-verified, integration-verified, device or installed-app verified, release-ready. "Done" in a report names the level. Source-only work stays source-only until a higher level is shown.
+Record each feature as implemented, unit-verified, integration-verified, device or installed-app verified, release-ready. "Done" in a report names the level. Source-only work stays source-only until a higher level is shown. Verify on a real device right after a feature works; schedule only the checks that need the owner present, and let the feature merge before those with the level stated.
 
 ## 9. Measure without a long experiment
 

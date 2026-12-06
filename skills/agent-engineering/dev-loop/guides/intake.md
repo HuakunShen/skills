@@ -1,47 +1,58 @@
 # Intake: never lose a request
 
-The owner talks to the orchestrator all day: a new feature, a bug, a small tweak. Each one must be recorded the moment it is said, without turning every item into a GitHub issue. The failure to prevent: the orchestrator dives into the newest request and forgets what was already in flight.
+The owner talks to the coordinator all day: a new feature, a bug, a small tweak. Each must be recorded the moment it is said. The failure to prevent: the coordinator dives into the newest request and forgets what was already in flight.
 
 ## 1. Capture before acting (hard rule)
 
-When a message contains a request, **the first action of that turn is appending a row to the intake log** (`layout.intake`, default `docs/plans/INTAKE.md`): next `W-###` id, date, the owner's words (verbatim, shortened), kind (`bug | feature | chore | question`), size, status `captured`. Only then triage. One message with three requests is three rows. A request that is only in chat is lost at the next compaction.
+When a message contains a request, **the first action of that turn is a tracker entry**: in the default tracker, a line in `TASKS.md` with the owner's words (short), kind (`feature | bug | patch | question`) and status. Projects still on the v1 files append a `W-###` row to `INTAKE.md` instead. One message with three requests is three entries. A request that exists only in chat is lost at the next compaction.
 
-Also do this when the request arrives mid-task, mid-review, or while a long run is in progress. Capture takes seconds and is never skipped for urgency.
+Capture also mid-task, mid-review and during long runs. It takes seconds and is never skipped for urgency.
 
-## 2. Triage by size: not everything is an issue
+## 2. Significant requests get a brief
+
+A feature, a plugin, rebuilding a reference project, anything that will need a design: run `devloop.py feature new --title ... --words "<owner's words>" --ref "<what>=<exact location>"`. It creates `50-Features/F-…/00-brief.md` with:
+
+- **Owner's words**, verbatim or excerpted, in order; later messages about the same request are appended with their date;
+- **Inputs and references**, each with its exact location: URL, repository at a commit, local path, synced-drive path, chat or session URL. "Somewhere in the drive" is not a location;
+- **Outputs and tracking**: tracker item, where the design, plan and report will be.
+
+The intake exit gate is `brief_problems` empty in `feature status`: words recorded, and every reference has a location. Leaving intake with an incomplete brief is refused unless forced. Every devlog later cites this brief and the references it used ([reporting](reporting.md)).
+
+## 3. Triage by size
 
 | Size | Test | Where it lives | Closing it |
 |---|---|---|---|
-| **patch** | Small fix or tweak, one area, obvious cause, no design, low risk | The intake row plus an entry in `docs/backlog/PATCHES.md` (a plain list). No issue, no branch. | Batch several patches into one worker brief or fold into the next lane touching those files; mark each row `done` with the commit. |
-| **lane** | New feature, needs design, touches several areas, risky, or long-running | Own row in the register: branch, worktree, owner, write set. A plan file if designed. PR when the project uses PRs. | Merge per the loop; row `done` with the merge commit. |
-| **question** | Owner asks for information or a decision | Answer it; log it only if it changes plans. | `done` with the answer pointer. |
+| **patch** | Small fix, one area, obvious cause, low risk | Tracker line; `feature new --kind patch` only if it needs a record beyond the commit | Batch several into one worker brief; mark done with the commit |
+| **bug** | A defect needing investigation | `feature new --kind bug`: fast path | Merge, one devlog |
+| **feature** | Needs design, several areas, risky, long | `feature new`: full pipeline | Report and close-out |
+| **question** | Information or a decision | Answer; record a DEC if it decides something | Done with the answer |
 
-Promote a patch to a lane when it grows, when two patches conflict, or when the owner says it matters. An external tracker issue (GitHub, Notion) is created only for lane-sized items, or when `inbox` config says everything mirrors there. Early in a project most work is patches; that keeps the tracker small.
+Promote a patch when it grows, conflicts with another, or the owner says it matters.
 
-## 3. The orchestrator coordinates; it does not dive
+## 4. The coordinator coordinates; it does not dive
 
-- A new bug or feature never pulls the main session into doing the work itself. Capture it, triage it, then **delegate** it as a lane or fold it into the next patch batch. The main session keeps its job: the whole board.
-- If a task truly needs the main session's hands (for example a one-line fix), do it only after the board check below, and write the result back to the log.
-- Start independent new work in parallel with what is already running. Do not pause other lanes to focus on the new item unless the owner asked for that explicitly.
+- A new request never pulls the coordinator into doing it alone while other work waits. Capture, triage, delegate, and say what is still running.
+- If a task truly needs the coordinator's hands (a one-line fix), do it after the board check and write the result back.
+- Start independent new work in parallel with what is running; do not pause other slices unless the owner asked.
 
-## 4. Board check on every interruption
+## 5. Board check on every interruption
 
-Before starting work on a new request, and again when finishing it, take 10 seconds:
+Before starting a new request, and again when finishing it:
 
-1. Read the register's **In flight** table and the intake rows that are not `done`.
+1. Read the tracker's open entries and `devloop.py feature status` (all features, their `next` and ready slices).
 2. Say in one line what is running and where each stands.
-3. Confirm the new item has a status that is not `captured` (it has a lane, is in a patch batch, or is answered).
+3. Confirm the new entry has a status beyond "captured".
 
-A **focus stack** in the register records "currently doing X, interrupted from Y, return to Y when X done" whenever the main session itself changes tasks. Pop it when finished.
+When the coordinator itself switches tasks, note "now X, interrupted from Y" in the tracker and pop it when done.
 
-## 5. Reflect closes the loop
+## 6. The patrol closes the loop
 
-The reflect step lists every intake row that is not terminal and every register lane with no activity. Rows still `captured` after one interval are bugs in the process: triage them immediately. Rows `lane:` or `patch-batch` with no matching live lane or batch entry are lost work: restart them.
+The patrol ([reflect](reflect.md)) lists open tracker entries and features with no recent events. Entries still "captured" after one interval are process bugs: triage them. Entries pointing at no live work are lost work: restart them.
 
-## 6. Reply with the board
+## 7. Reply with the board
 
-After capturing and triaging, tell the owner what you did in a few lines: "Logged W-014 (bug, patch) and W-015 (feature, new lane). Still running: lane A, lane B. Next: ...". The owner should see that the earlier items are still alive.
+After capturing: "Logged F-…-lan-pairing (feature, brief written) and a patch for the login typo. Still running: s1 and s2 of the export feature. Next: baseline for LAN pairing."
 
 ## Mirroring
 
-If the config's `inbox` is Notion, GitHub Projects, or another tracker, mirror intake rows there only at the granularity the user wants (default: lanes and questions the owner asked to track). The repo log stays the working record.
+If the tracker is an external system, the feature's events remain the record; mirror stage and slice changes to the tracker at the granularity the user wants.

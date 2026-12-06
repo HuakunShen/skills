@@ -49,13 +49,13 @@ hc wait lane-a --timeout 86400; hc get lane-a
 
 `hc ls` lists every session on the machine (other projects, other orchestrators). Counting it unfiltered gives a wrong idle/busy picture, and killing by guess can stop someone else's worker.
 
-- Start every lane with `--label project=<project>` (plus `task=` and `lane=`). Count and list only `hc ls --label project=<project>`; keep a tiny script for it (xross: `scripts/my-lanes.sh`).
+- Start every lane with `--label project=<project>` (plus `task=` and `lane=`). Count and list only `hc ls --label project=<project>`; keep a tiny script for it (for example `scripts/my-lanes.sh`).
 - Never `hc kill`, `hc rm` or `hc interrupt` a terminal you did not start. Another session's busy lanes say nothing about your queue.
 - Never use `nohup`, `setsid` or a bare `&` for a worker, and never write an `until`/`sleep` wait loop: the harness cannot list them, so the user sees one task where there are five. A read-only one-shot such as `codex exec` may run as a normal harness background job because the harness lists it.
 
 ## When to start another lane
 
-Concurrency is a ceiling, not a floor (owner decision 2026-11-16, see [throughput](throughput.md); it replaces the earlier "keep the lanes full" target). Whenever a wait returns: verify and integrate that result first, then start another lane only if a ready task meets the bar in throughput section 1 (acceptance criteria, disjoint write set, sufficient memory headroom for any build, review capacity, quota above the reserve). "Blocked" is still judged per task (owner decision, lab, device, host), never per project, so one blocked area does not stop independent ready work. Keep the ready queue as one file (rows blocked on nothing) and pop from it; do not write a new queue file to refill slots.
+Follow the concurrency rule in [throughput](throughput.md) section 1 (owner decision 2026-12-06): every ready slice with acceptance criteria runs, all in parallel up to device and quota limits; with nothing ready, advance planning or review; never invent filler work. Whenever a wait returns: verify and integrate that result first, then start every slice that now meets the bar (acceptance criteria, disjoint write set, memory headroom for any build, review capacity, quota above the reserve). "Blocked" is still judged per task (owner decision, lab, device, host), never per project, so one blocked area does not stop independent ready work. Keep the ready queue as one file (rows blocked on nothing) and pop from it; do not write a new queue file to refill slots.
 
 ## See and manage
 

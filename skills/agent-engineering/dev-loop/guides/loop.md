@@ -1,4 +1,6 @@
-# The loop
+# The loop (implementation rules)
+
+The v2 [pipeline](pipeline.md) is the outer flow. This page keeps the v1 stage rules, which still apply inside it: `intent` and `record` are now `intake`, `slice` is `plan`, `reflect` is `patrol`; the other ids are unchanged. v1 configs that patch these ids keep working.
 
 Each stage lists what it takes in, what it does, and its exit gate. Skip a stage only when the exit gate is already true (a bug with a known cause needs no design). A user instruction source can patch any stage by id.
 
@@ -14,9 +16,9 @@ Each stage lists what it takes in, what it does, and its exit gate. Skip a stage
 
 ## design
 - **Do:** (1) look first: this tree, any predecessor or reference project (read-only), upstream; name the paths. Copy at the largest unit that works. (2) plan file: goal, non-goals, mechanism, data/wire shape, failure modes, limits with numbers, lane breakdown with write sets and machines, test plan, where the design is weakest. (3) ADR when a boundary, wire format, trust decision or default changes. (4) Mechanisms not built yet are still designed; "not thought about" is not acceptable.
-- **Facts are your job, decisions are the owner's.** Read code and run experiments yourself; ask only about product behavior, public API, security or permission, licensing, destructive migration, data egress or cost. Batch questions with a recommended answer.
+- **Facts are your job, decisions are recorded.** Read code and run experiments yourself. Ask the owner immediately, with a recommendation, and keep working; only hard stops wait ([decisions](decisions.md)).
 - **Planning scope:** features sharing architecture, interfaces or dependencies use one common plan with per-feature goals, acceptance checks, write sets and ordering. Reference the shared design from lane briefs. New requests extend the relevant section; review changed decisions and their impact before dependent implementation. See [context reuse](token-budget.md#reuse-context-before-reading-again) for when to split a batch.
-- **Exit:** no unresolved owner-only decision; delegated decisions are noted for the decision log.
+- **Exit:** `baseline check` passes; every decision has a DEC file; only slices blocked by an unanswered hard stop wait.
 
 ## design_review
 - **Do:** anything later work is written against (boundary, wire, security, phase plan) gets an independent review before it is built. Review the shared design once across related features; later rounds cover revisions and affected assumptions. See [review](review.md).

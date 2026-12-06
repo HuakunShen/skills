@@ -1,0 +1,52 @@
+# Reporting: devlog per slice, report per feature, daily summary
+
+Three records, each a formal output of a stage. None of them repeats the journal (what was considered and why it lost), which stays where the project keeps it.
+
+## Devlog (stage `implement`, one per slice)
+
+Template: `templates/devlog.md`. Path: `50-Features/<F-id>/devlog/<slice>.md` (on the zero-dependency path, workers write `artifacts/<slice>/devlog.md` and the coordinator copies it in; see [storage](storage.md)).
+
+The header must cite:
+
+- the feature's `00-brief.md`;
+- every reference this slice used, with its exact location (from the brief, plus any found during the work);
+- base commit, branch or worktree, executor and model, machine.
+
+The body records: changed files and commits; each command with exit code, counts and the commit it ran on; the negative control; deviations from design or plan and who agreed; what was not verified; what is left and why; cost (task token delta, minutes, review rounds).
+
+Before writing a devlog into a shared store, scan it for secrets (tokens, keys, cookies, private URLs with credentials). Many agents and chats read the store.
+
+A worker writes only its own devlog. Everything else (events, decisions, tracker) goes through the coordinator.
+
+## Final report (stage `report`, one per feature)
+
+Template: `templates/report.md`. Path: `50-Features/<F-id>/report/report.md`, screenshots in `report/screenshots/` (or in `artifacts/` with relative links when the store is git). Markdown is the default; an HTML page is optional, through the Publisher.
+
+It contains:
+
+- goal and the REQ/US it serves;
+- what was built and **the status level reached**: implemented, unit-verified, integration-verified, device-verified, release-ready;
+- an evidence table: each screenshot or recording with the machine, app version or commit, time and the user story it shows. A screenshot without these is not evidence of device verification;
+- decisions taken (DEC ids, decided by owner or agent, stop level);
+- tests: commands, exit codes, counts on the final commit;
+- not done, risks, follow-ups;
+- cost per stage;
+- links to brief, design, plan, devlogs and tracker item.
+
+Send the link to the owner through the Publisher.
+
+Device verification happens right after the feature works, not in a weekly batch. Tests that need the owner present are scheduled; the report says which ones are pending and the level reached without them.
+
+## Daily summary
+
+Path: `60-Reports/YYYY-MM-DD-daily.md`, written by the patrol from the day's devlogs and events. Contents:
+
+- features that moved, and their stage and level;
+- **decisions taken on a recommendation today** (soft stops), one line each, so the owner can overturn any of them in one sentence;
+- questions still waiting (hard stops) and which slices wait on them;
+- verification done and verification scheduled with the owner;
+- conflict copies or stale canary found by `store check`.
+
+## Cost
+
+Record per feature: tokens (session deltas for the task, not session totals), wall-clock minutes per stage, review rounds. Use `feature event --type metric`. The report sums them; [throughput](throughput.md) section 9 explains how to use the numbers.

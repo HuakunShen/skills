@@ -1,4 +1,6 @@
-# Project layout
+# Project layout (v1)
+
+This is the v1 repo layout. New projects use the v2 docs store ([docs layout](docs-layout.md), `devloop.py init-docs`); existing projects keep this one and migrate in batches when they choose ([migration](migration.md)). The untracked folders (`references/`, `artifacts/`, `.repo-local/`) are still used in v2 for binaries and private material.
 
 Paths below are defaults; the config's `layout` map overrides any of them. `devloop.py scaffold` creates them and never overwrites.
 

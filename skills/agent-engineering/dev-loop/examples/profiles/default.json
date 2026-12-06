@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "scope": "project",
+  "project": {"name": "<project>", "summary": "<one sentence on what this project is>"},
+  "language": "en",
+  "store": {
+    "root": "docs",
+    "sync": {"pull": null, "push": null, "by": "script"}
+  },
+  "tracker": {"kind": "file", "uri": "TASKS.md"},
+  "executor": {"kind": "host-subagent", "notes": "same checkout for disjoint files, git worktree otherwise"},
+  "scheduler": {"kind": "none", "notes": "advance in-session to the next hard stop; say 'continue' to resume"},
+  "asker": {"kind": "chat", "cadence": "immediate", "blocking": false},
+  "publisher": {"kind": "local-markdown", "format": "md"},
+  "review": {
+    "reviewers": [{"id": "fresh", "kind": "subagent", "notes": "independent context"}],
+    "round_limit": 3
+  },
+  "protected_areas": ["security", "permissions", "pairing", "trust", "wire-protocol", "egress", "licensing", "billing", "data-migration", "release"],
+  "allow": {"push": false, "deploy": false, "spend": false},
+  "constraints": [
+    "Binaries (screenshots, recordings, HTML reports, external packs) go to the untracked artifacts/ folder; docs link to them",
+    "Docs are written by the coordinator on the integration branch; workers write only their own devlog",
+    "Push only when the owner asks"
+  ]
+}

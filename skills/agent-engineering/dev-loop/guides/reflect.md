@@ -1,6 +1,6 @@
-# Reflect: the periodic self-review
+# Patrol (reflect): the periodic self-review
 
-Purpose: stop mid-flight requests from being lost and keep the parallel queue full. Default interval 30 minutes (`reflect.interval_minutes`). Run it with the harness's cron or scheduler inside the main session, so it has the session's context. If no scheduler exists, run it by hand at each natural pause.
+Stage id `patrol` (v1 alias `reflect`). Purpose: stop mid-flight requests from being lost and start every slice that has become ready. Default interval 30 minutes (`reflect.interval_minutes`). One patrol per project, never one automation per feature. Run it with the configured Scheduler ([trackers](trackers.md)); with none, run it by hand at each natural pause.
 
 ## Cheap preflight first
 
@@ -10,16 +10,17 @@ Every reflect run inside the main session re-sends the orchestrator's whole cont
 python3 <skill-folder>/scripts/devloop.py preflight --project <root> --state <scratch>/preflight.digest --stale-hours 1
 ```
 
-It reads the intake log (rows not `done`, `dropped` or `merged-into`), `git worktree list` (dirty state, hours since the last commit) and the register's modification time, and compares a digest with the previous run. It wakes for untriaged `captured` rows, lanes with no commit for the stale threshold, or any change. Running agents that the harness tracks still notify the orchestrator on their own; the preflight does not need to watch them.
+It reads the v1 intake log (rows not `done`, `dropped` or `merged-into`) when present, `git worktree list` (dirty state, hours since the last commit), the register's modification time, and every feature's replayed state, and compares a digest with the previous run. It wakes for untriaged `captured` rows, lanes with no commit for the stale threshold, features with ready slices, or any change. Once a day the patrol also runs `devloop.py store check` (conflict copies, stale canary; on the coordinator with `--write-canary`). Running agents that the harness tracks still notify the orchestrator on their own; the preflight does not need to watch them.
 
 ## Steps (when the preflight wakes the orchestrator, or at a natural pause)
 
 1. Re-read the register, the decision/discussion log, the backlog index and the follow-ups file.
 2. List every running agent and lane; flag any with no activity for over an hour. Inside Orca, inspect native state (`orca orchestration worker-list`, `orca agent list --json`, `orca worktree ps`, `orca terminal list --json`; see [worker runtime](worker-runtime.md)). Only in non-Orca harnesses running workers under `hc`, use `hc ls` and `hc get` ([hc runtime](hc-runtime.md)).
 3. List every intake row that is not terminal (`captured`, or `lane:`/`patch-batch` with no live lane or batch). Compare against what the owner has said in chat: find requests with no row at all and add them. See [intake](intake.md).
-4. Find independent work that can start now and start it; keep the queue non-empty. Respect the user's concurrency limits.
-5. Merge finished lanes; update the register, logs and backlog; clean up worktrees and scratch.
-6. Report (language per `language`/`reflect.language`).
+4. Start every ready slice now (`feature status` lists `ready_slices`), up to device and quota limits; with nothing ready, advance the next planning step or review. Never invent work ([throughput](throughput.md)).
+5. Merge finished slices; update events, tracker and logs; clean up worktrees and scratch.
+6. Once a day: write the daily summary ([reporting](reporting.md)), including the soft decisions taken on a recommendation so the owner can overturn them, and run the incremental drift check (`req trace` -> `changed`).
+7. Report (language per `language`/`reflect.language`).
 
 ## Report table
 

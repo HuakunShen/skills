@@ -29,7 +29,7 @@ Pick the Orca primitive that matches the job:
 | Need | Orca native command | Notes |
 |---|---|---|
 | One-way handoff in an isolated worktree (only when write sets conflict or offloading builds) | `orca worktree create --name <name> --no-parent --agent <agent> --prompt "<brief>" --json` | Prefer `orca agent launch` / shared project worktrees for related or low-coupling tasks to avoid one-worktree-per-task churn; place new worktrees on external/data volumes per host disk policy. |
-| Supervised parallel workers, task DAGs, ask/reply, or remote host offloading | `orca orchestration worker-start` (`run-create`, `task-create`, `worker-list`, `worker-read`, `send`, `worker-stop`, `worker-release`) | Use `--environment local` for this machine, or `--on <server>` after `orca host list --json` to offload heavy work (e.g. to a large-RAM host like `ufo`). |
+| Supervised parallel workers, task DAGs, ask/reply, or remote host offloading | `orca orchestration worker-start` (`run-create`, `task-create`, `worker-list`, `worker-read`, `send`, `worker-stop`, `worker-release`) | Use `--environment local` for this machine, or `--on <server>` after `orca host list --json` to offload heavy work (e.g. to an idle large-RAM host). |
 | Background shell / build / test command + blocking wait | `orca terminal create --worktree active --title "<label>" --command "<cmd>" --json` + `orca terminal wait --terminal <handle> --for exit --timeout-ms <ms> --json` | Use `orca terminal list` / `read` / `send` / `close`; pass `--for tui-idle` for TUI prompts. |
 | Memory snapshot of Orca + managed terminals | `orca diagnostics memory --json` | Combine with OS memory/swap checks before concurrent heavy builds ([throughput](throughput.md)). |
 

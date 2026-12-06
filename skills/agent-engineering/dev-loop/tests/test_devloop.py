@@ -37,23 +37,25 @@ class DevLoopTests(unittest.TestCase):
         self.assertEqual(result["layout"]["decisions"], "docs/decisions")
         self.assertEqual(before, set(self.root.rglob("*")))
 
-    def test_project_overrides_user_but_keeps_other_sources(self):
+    def test_user_overrides_project_but_keeps_other_sources(self):
+        # Owner decision 2026-12-06: memory > user config > shared project config > defaults.
         self.write(self.home / ".config/dev-loop/config.json", {
-            "inbox": {"kind": "notion", "uri": "n"}, "layout": {"plans": "specs"},
+            "inbox": {"kind": "notion", "uri": "n"},
+            "instruction_sources": [{"id": "rules", "kind": "s3", "uri": "s3://b/k", "applies_to": ["code_review"]}]})
+        self.write(self.project.parent / ".dev-loop/config.json", {
+            "inbox": {"kind": "github_projects", "uri": "g"}, "layout": {"plans": "specs"},
             "instruction_sources": [{"id": "rules", "kind": "notion", "uri": "n/rules"},
                                     {"id": "style", "kind": "text", "text": "short"}]})
-        self.write(self.project.parent / ".dev-loop/config.json", {
-            "inbox": {"kind": "github_projects", "uri": "g"},
-            "instruction_sources": [{"id": "rules", "kind": "s3", "uri": "s3://b/k", "applies_to": ["code_review"]}]})
         result = self.resolve()
-        self.assertEqual(result["inbox"]["kind"], "github_projects")
+        self.assertEqual(result["inbox"]["kind"], "notion")
         self.assertEqual(result["layout"]["plans"], "specs")
         ids = {s["id"]: s for s in result["instruction_sources"]}
         self.assertEqual(ids["rules"]["kind"], "s3")
         self.assertTrue(ids["rules"]["fetch_required"])
         self.assertEqual(ids["style"]["text"], "short")
         self.assertEqual(result["sources_by_stage"]["code_review"], ["rules", "style"])
-        self.assertEqual(result["sources_by_stage"]["intent"], ["style"])
+        self.assertEqual(result["sources_by_stage"]["intake"], ["style"])
+        self.assertIn("inbox", [c["key"] for c in result["conflicts"]])
 
     def test_local_file_source_is_inlined_relative_to_config(self):
         cfg = self.project.parent / ".dev-loop/config.json"
@@ -104,8 +106,8 @@ class DevLoopTests(unittest.TestCase):
         self.write(self.home / ".config/dev-loop/config.json", {"stage_tools": {"design": {"name": "superpowers:brainstorming", "kind": "skill"}}})
         self.write(self.project / ".dev-loop/config.json", {"stage_tools": {"design": {"name": "openspec", "kind": "cli"}, "slice": {"name": "x"}}})
         tools = self.resolve()["stage_tools"]
-        self.assertEqual(tools["design"]["name"], "openspec")
-        self.assertIn("slice", tools)
+        self.assertEqual(tools["design"]["name"], "superpowers:brainstorming")  # user layer beats project
+        self.assertIn("plan", tools)  # v1 "slice" is an alias of v2 "plan"
         bad = self.write(self.root / "bad2.json", {"stage_tools": {"nonsense": {"name": "x"}}})
         with self.assertRaises(devloop.ConfigError):
             devloop.load(bad)

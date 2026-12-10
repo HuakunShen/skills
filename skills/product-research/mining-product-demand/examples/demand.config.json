@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "mode": "watch",
+  "product": {
+    "name": "Example product",
+    "context_paths": [
+      "docs/product.md",
+      "docs/roadmap.md"
+    ],
+    "segments": [],
+    "competitors": []
+  },
+  "research": {
+    "goal": "Find recurrent unmet needs and recurring commercial opportunities",
+    "languages": [
+      "en"
+    ],
+    "source_allowlist": [],
+    "source_denylist": [],
+    "seed_queries": [],
+    "lookback_days": 90,
+    "history_sweep": true,
+    "overlap_hours": 72,
+    "exploration_share": 0.2,
+    "prioritize_cloud_value": false
+  },
+  "limits": {
+    "max_queries": 35,
+    "max_verified_records": 60,
+    "max_minutes": 30,
+    "max_paid_spend_usd": 0
+  },
+  "persistence": {
+    "output_root": ".research/product-demand",
+    "retention_days": 365
+  },
+  "delivery": {
+    "type": "file"
+  },
+  "schedule": {
+    "enabled": false,
+    "timezone": "UTC",
+    "daily": "09:00",
+    "weekly_day": "Monday"
+  }
+}

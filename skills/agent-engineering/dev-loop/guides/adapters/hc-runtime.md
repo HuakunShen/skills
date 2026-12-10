@@ -57,7 +57,7 @@ hc wait lane-a --timeout 86400; hc get lane-a
 
 ## When to start another lane
 
-Follow the concurrency rule in [throughput](../throughput.md) section 1 (owner decision 2026-12-06): every ready slice with acceptance criteria runs, all in parallel up to device and quota limits; with nothing ready, advance planning or review; never invent filler work. Whenever a wait returns: verify and integrate that result first, then start every slice that now meets the bar (acceptance criteria, disjoint write set, memory headroom for any build, review capacity, quota above the reserve). "Blocked" is still judged per task (owner decision, lab, device, host), never per project, so one blocked area does not stop independent ready work. Keep the ready queue as one file (rows blocked on nothing) and pop from it; do not write a new queue file to refill slots.
+Follow the concurrency rule in [throughput](../throughput.md) section 1 (owner decisions 2026-12-06 and 2026-12-10): every ready slice with acceptance criteria runs, all in parallel up to device, memory and quota limits, with no fixed cap on workers; with nothing ready, advance planning or review; never invent filler work. Whenever a wait returns: verify and integrate that result first, then start every slice that now meets the bar (acceptance criteria, disjoint write set, memory headroom for any build, review capacity, quota above the reserve). "Blocked" is still judged per task (owner decision, lab, device, host), never per project, so one blocked area does not stop independent ready work. Keep the ready queue as one file (rows blocked on nothing) and pop from it; do not write a new queue file to refill slots.
 
 ## See and manage
 

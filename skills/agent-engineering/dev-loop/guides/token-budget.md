@@ -29,6 +29,9 @@ workload-dependent; they cannot isolate an optimization.
 3. Keep project-configurable checkpoint budgets. Handoff on budget pressure,
    unrelated accumulated history or a natural milestone; do not enforce a universal
    150k-token restart threshold. Account for the next worker's rereads and mistakes.
+   Coordinators usually cannot compact a worker from outside, so end a stage with a
+   written summary and start the next stage from it ([throughput](throughput.md)
+   section 4).
 4. Batch small related fixes. Choose enough parallelism to make progress within
    spending and concurrency limits, not a new worker for every tiny request.
 5. Use focused searches and avoid redundant reads. Read small relevant files as a

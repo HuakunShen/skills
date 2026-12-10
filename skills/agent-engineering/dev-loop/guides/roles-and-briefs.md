@@ -10,7 +10,7 @@
 | Executor | Implements one reviewed plan inside its write set. | Does not design, widen scope, re-tier, delegate, or edit the decision log. |
 | Reviewer | Independent verdict on a plan or a change. | Does not edit unless the user configured it to. |
 
-Which model or tool fills each role is decided by the `model-routing` skill and the user's `roles` config. Do not hard-code model names in this skill's output; read them from config.
+Which model or tool fills each role is decided by the `model-routing` skill and the user's `roles` config. Do not hard-code model names in this skill's output; read them from config. As a tier rule: design takes the tier its complexity warrants; implementation takes the cheapest tier that meets its acceptance checks; an independent trust-boundary or security review takes a stronger tier than the implementation it checks.
 
 Workers can be the harness's own subagents, another agent CLI (codex, opencode, agy, others), or a terminal multiplexer session. Prefer whichever the user's config names; a plain CLI run is usually simpler than a TUI. For Claude Code subagents, use a lean agent type with only the tools workers need (`templates/agents/lane-worker.md`) rather than general-purpose; see [token budget](token-budget.md).
 
@@ -23,7 +23,7 @@ For Codex, follow the [Codex adapter](adapters/codex.md); use the TOML worker te
 - Workers that need parallelism get **disjoint write sets**. Same checkout is fine for unrelated files; use a worktree for complex or overlapping work.
 - Worker results are claims. The orchestrator checks `git status`, `git diff` and a scripted check after every task. A result that needs redoing moves that task kind up a tier (record it via `model-routing`).
 - Workers report **once**, when finished or blocked, with: commits, logs, checks actually run, what was not run.
-- Long-lived workers resume with their session id rather than starting over.
+- Each role worker is long-lived per item: rework and re-review resume its session id rather than starting over (see [throughput](throughput.md) section 4). The coordinator dispatches role workers directly; a costly worker does not act as a team lead that spawns subagents.
 - Put shared discovery in one versioned context manifest and link it from related briefs. Follow the [reuse rules](token-budget.md#reuse-context-before-reading-again); each worker reads the relevant current source, without repeating a repository-wide survey. Resume useful task context for related follow-ups, and pass only the new goal, delta and changed constraints.
 - Quota or rate errors are infrastructure, not model failure: follow the user's rotation/fallback rule before changing tier.
 
@@ -31,6 +31,7 @@ For Codex, follow the [Codex adapter](adapters/codex.md); use the TOML worker te
 
 ```text
 Goal: <one bounded outcome>
+Role: <design | implementation | review>; item <id>; resuming session <id, or "new">
 Feature / slice: <F-id> / <slice>; brief: <path to 00-brief.md>
 References to use: <each with its exact location, from the brief>
 Read first: <plan file + task>, <standing rules file>

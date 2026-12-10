@@ -10,6 +10,8 @@ Owner decision 2026-12-06, replacing both the 2026-11-16 "concurrency is a ceili
 
 So: no idle capacity while ready work exists, and no filler work when it does not. Device and quota limits remain ceilings; there is no minimum number of running slices.
 
+Owner decision 2026-12-10: there is no fixed cap on concurrent workers. Run as many ready slices as devices, memory and quota allow (fifteen to twenty at once is acceptable). The waste to avoid is idle polling, filler tasks and cold restarts that reread the same code, not the number of workers.
+
 History: a lane-count floor once made the orchestrator invent low-value tasks, rebuild the ready queue again and again (30 queue files in five days in one project), and a Stop hook pushed for more lanes after the real queue was empty. The opposite reading ("concurrency is a ceiling") then left ready work waiting. The rule above keeps what each got right.
 
 A slice is ready when all of these hold:
@@ -47,12 +49,15 @@ When a lane finishes, the order is: verify, integrate, record. Starting the next
 
 - At session start and after a compaction read one digest of at most about 5 KB (areas, honest status, next step, running lanes, owner decisions). Read a full status, backlog or focus file only for the task you are about to touch, and only the section you need.
 - The orchestrator reads diffs, test summaries and result files. It does not read source broadly, run long suites itself, or keep worker logs in its context.
-- Track at most about 6 open areas at once. More than that and older work is forgotten; park the rest in the queue file.
+- Keep the digest short: one line per open area. Open areas are not capped; when the digest outgrows about 5 KB, park the least active areas in the queue file.
 
-## 4. One worker per area, resumed
+## 4. One worker per role per item, resumed
 
-- Related tasks in one area (implement, fix, re-verify, the next layer) go to the same worker or session, resumed, not a fresh worker each step. Fresh workers are for independent reviews, unrelated work, or a worker past its context budget (it writes a hand-off file first).
+- Each item keeps one worker per role: design, implementation, review. Rework, a missed case, and a re-review after fixes go to that same worker with `send` (or resume by session id), not to a fresh worker. A new worker is for a changed model, a changed machine, or a stuck worker, and the item says why.
+- Fresh workers are also for an independent review whose independence matters (complex design, security, trust boundaries), for unrelated work, and for a worker past its context budget (it writes a hand-off file first). A reviewer that checked a change keeps the same session for re-review after fixes ([session reuse](../../model-routing/guides/session-reuse.md)).
 - Plan, implementation and review may use different models: hand off through files (plan, review report, decision entry), never by switching the model of a running session, which throws away its cache.
+- Flat orchestration: the coordinator dispatches each role worker directly. An expensive worker does not spawn cheaper subagents as its own team, because they stay on that machine and quota pool and their results inflate the parent's context. A cheap subagent for one bounded lookup inside a worker is fine.
+- Stage handoff instead of compaction: coordinators cannot compact a worker from outside. When a task closes and the next one is unrelated, or the worker's context has grown large, the worker writes a stage summary (changed files, commits, checks run, open items) and the next task starts with a fresh worker that reads that summary.
 
 ## 5. Briefs and results
 

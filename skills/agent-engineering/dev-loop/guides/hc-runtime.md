@@ -55,7 +55,7 @@ hc wait lane-a --timeout 86400; hc get lane-a
 
 ## When to start another lane
 
-Concurrency is a ceiling, not a floor (owner decision 2026-11-16, see [throughput](throughput.md); it replaces the earlier "keep the lanes full" target). Whenever a wait returns: verify and integrate that result first, then start another lane only if a ready task meets the bar in throughput section 1 (acceptance criteria, disjoint write set, sufficient memory headroom for any build, review capacity, quota above the reserve). "Blocked" is still judged per task (owner decision, lab, device, host), never per project, so one blocked area does not stop independent ready work. Keep the ready queue as one file (rows blocked on nothing) and pop from it; do not write a new queue file to refill slots.
+Concurrency has no fixed cap, and no floor either (owner decisions 2026-12-06 and 2026-12-10, see [throughput](throughput.md); they replace the earlier "keep the lanes full" target and the 2026-11-16 ceiling wording). Whenever a wait returns: verify and integrate that result first, then start another lane only if a ready task meets the bar in throughput section 1 (acceptance criteria, disjoint write set, sufficient memory headroom for any build, review capacity, quota above the reserve). "Blocked" is still judged per task (owner decision, lab, device, host), never per project, so one blocked area does not stop independent ready work. Keep the ready queue as one file (rows blocked on nothing) and pop from it; do not write a new queue file to refill slots.
 
 ## See and manage
 

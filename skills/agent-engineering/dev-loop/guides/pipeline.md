@@ -36,9 +36,17 @@ Record each transition: `devloop.py feature event <id> --type stage --stage <nex
 | A plan with slices | P7 | Check every slice has an acceptance command |
 | A bug | P0 (kind `bug`) | Fast path |
 
-## Fast path for bugs and patches
+## Adaptive tracks (choose by difficulty, risk, and context)
 
-`feature new --kind bug` (or `patch`) uses: intake -> baseline (only decisions in the touched area) -> implement -> verify -> merge -> close_out. One devlog, no design or report. Promote to the full flow when the fix needs a design or touches a protected area.
+Do not force routine work through all 14 stages. Pick the lightest track that fits the actual difficulty, risk, ambiguity, and blast radius — and promote mid-flight if unexpected complexity or a security/trust boundary appears:
+
+| Track | When to use | Path | Review & docs |
+|---|---|---|---|
+| **Tier 0 — Fast path** | Bugs, small patches, UI/copy tweaks, straightforward wiring, tests/fixtures inside one area | `intake (tracker item) -> baseline (only touched decisions if any) -> implement + gates -> verify (screenshots for UI) -> merge` | Executor self-checks gates; no design doc, no separate review worker, no extra worktree |
+| **Tier 1 — Standard** | Routine features, platform/UI polish, SDK wrappers, or release close-out **within existing architecture & contracts** | `intake (item + short brief/spec) -> slice/acceptance check -> implement + gates -> real verify (screenshots for UI) -> merge -> short summary` | Skip P1–P6 unless ambiguous or changing existing user behavior; batch-review only when multiple interacting changes warrant one; no independent review for non-security wiring |
+| **Tier 2 — Full (P0–P13)** | New architecture or wire protocol, cross-module refactor, unfamiliar reference-repo port, or **trust/security/permission/crypto/deletion/capture boundaries** | Full P0–P13 as needed (enter at any stage whose inputs already exist) | Full baseline check, `design.md`, `DEC-*.md`, focused independent review (reuse same reviewer for diff-only re-check), report and close-out |
+
+`feature new --kind bug` (or `patch`) defaults to Tier 0. Promote any Tier 0/1 task to Tier 2 as soon as it touches a protected area, changes a wire/trust contract, or hits an unresolved design conflict.
 
 ## Without a scheduler
 

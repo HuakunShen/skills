@@ -37,6 +37,16 @@ Send the link to the owner through the Publisher.
 
 Device verification happens right after the feature works, not in a weekly batch. Tests that need the owner present are scheduled; the report says which ones are pending and the level reached without them.
 
+## Daily plan review & reflection (for multi-day / day-by-day plans)
+
+When running a day-by-day or release-convergence plan, schedule one daily review (e.g., end of day) and save it under `50-Features/<F-id>/daily-reviews/YYYY-MM-DD.md` (with a short summary on the tracker item):
+
+- **On-time check:** which planned tasks finished on schedule (with commit SHA, test counts, or screenshots) and which slipped;
+- **Real increment:** what actually became more reliable in the foundation or usable in the candidate build today;
+- **Honest root cause:** why any task slipped (environment, branch drift, missing access, wrong approach, or scope creep) — never excuses;
+- **Discipline check:** whether any capacity leaked into parked/deferred items, unnecessary review rounds, or stale wait locks;
+- **Next-day plan:** the 3–5 highest-leverage slices for tomorrow, plus any genuine hard stops needing the owner.
+
 ## Daily summary
 
 Path: `60-Reports/YYYY-MM-DD-daily.md`, written by the patrol from the day's devlogs and events. Contents:

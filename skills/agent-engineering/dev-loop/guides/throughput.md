@@ -41,6 +41,14 @@ Do not hardcode "only 1 heavy build per machine". Different machines have differ
    - **Tight headroom or rising swap:** On smaller machines (e.g. 16 GB / 24 GB) or under active memory pressure, **serialize** heavy builds on that host (or bound per-build jobs such as `CARGO_BUILD_JOBS`), **or offload** the build lane to an idle large-memory machine through the configured Executor's remote placement ([adapters](adapters/README.md) has examples).
    - **Shared writable build directory:** Regardless of RAM, avoid concurrent writes into the exact same Cargo `target/` or Swift `.build` / `DerivedData` directory (isolate per-build target dirs on external/data storage when running in parallel, or serialize builds sharing one writable build dir).
 
+### 1b. Release focus & Parking Lot (do not dilute capacity)
+
+When a project enters a stabilization or release sprint with an explicit priority scope (for example, hardening the foundation or shipping a release candidate):
+
+- Only ready slices **inside the active release scope** qualify for parallel dispatch.
+- Record out-of-scope, dormant, or lower-priority items in a single parking-lot file (e.g., `02-deferred-parking-lot.md`) with their current status and restart conditions.
+- Parked items **never** auto-steal concurrency slots or get resumed by patrols — even if their slices are technically ready — until the active milestone ships or the owner explicitly unparks them.
+
 ## 2. Close before you open
 
 When a lane finishes, the order is: verify, integrate, record. Starting the next lane comes after that. Near an integration point or a milestone, start fewer new lanes and spend the capacity on verification, installed-app checks and closing gates. Work that is written but not verified is a liability, not progress.

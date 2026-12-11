@@ -37,17 +37,19 @@ Everything is optional. Missing `tool` and `model` means: ask the user once, or 
 
 **web-chat flow.** The owner gives the session URL; record it in a private source document (`source_doc`), never in git: in the docs store when the store is private (a synced drive), or in the untracked `.repo-local/` folder when the store is the repo's git-tracked `docs/`. Typical loop: the owner and the web chat produce design v1 -> the agent reads the code and writes v2 -> v2 is synced to the store -> the agent opens the **same** session in the built-in browser and asks it to review v2 -> iterate until no P1. Save each verdict under the feature's `reviews/` with `source: external-chat` and `source_url` in the header. If the browser is not logged in or the page will not load, say so and fall back to the next reviewer; never type credentials.
 
-Protected areas (`protected_areas`) get a second reviewer of a different kind or model. Web-chat reviewers are optional there, not required. Commands are argv lists with `{model}`, `{prompt}`, `{out}` placeholders; never build them by string interpolation. An instruction source can hold the whole reviewer procedure instead.
+Protected areas (`protected_areas` — auth, authorization, peer identity, crypto, wire protocol, deletion/confinement, capture/recording consent) require **one** focused independent security/design review; a second reviewer of a different kind/model is optional for genuinely novel critical designs, not mandatory by default. Commands are argv lists with `{model}`, `{prompt}`, `{out}` placeholders; never build them by string interpolation. An instruction source can hold the whole reviewer procedure instead.
 
 ## Defaults when the user says nothing
 
-1. **Independence.** The reviewer is not the author's session. Prefer a different model or tool.
+1. **Proportional by risk (not mandatory for every task).**
+   - **Tier 0 / Tier 1 (low-risk UI, wiring, tests, fixtures, comments, docs, routine changes inside existing contracts):** the executor runs focused checks/gates and real verification; **do not** spawn an independent architecture or code reviewer.
+   - **Tier 2 (trust boundaries, auth/revocation, crypto, protocol, deletion/confinement, capture consent, or complex cross-module design):** run **one** focused independent review (not the author's session, preferably a stronger/different model). For coherent multi-slice features, let the feature work end-to-end first and review the coherent batch once rather than slice-by-slice.
 1a. **Baseline first.** For a design, the first checklist item: does every row of the *Conflicts and supersessions* table hold? A `keep` that changes behavior is a P1 ([baseline](baseline.md)).
-2. **When.** Design review before anything later is built on a boundary, wire format, trust decision or phase plan. Code review for a coherent batch with security, lifecycle, default-on or new-auth surface. Low-risk changes: verify and merge.
+2. **When.** Design review before anything later is built on a new boundary, wire format, trust decision or phase plan. Code review before merging changes that touch security, authorization, lifecycle, data integrity or default-on behavior.
 3. **Prompt.** Name the commit range or plan, the files, the threat model or constraints, what is already settled by the owner, what you want judged, and "do not endorse a recommendation just because an earlier round made it". The reviewer must be able to read the tree.
-4. **Verdict format.** PASS / PASS WITH FIXES / FAIL with P0-P3 findings, each with file:line and evidence.
-5. **Handling findings.** Verify each at file:line yourself. Fix P0/P1. Record P2+ in the follow-ups file. A fix touching two sections gets its own check, since defects hide in the composition.
-6. **Round limit.** After the limit, merge unless there is a P0 or regression; write residuals down. Re-review a fix only when it changes a security, permission or lifecycle claim.
+4. **Verdict format.** PASS / PASS WITH FIXES / FAIL with P0-P3 findings, each with file:line and evidence. List all evidence-backed findings in round 1 so the author fixes them in one pass.
+5. **Handling findings.** Verify each at file:line yourself. Fix P0/P1 and any reachable security/permission/lifecycle/data-loss P2. Record non-blocking polish/wording P2+ in follow-ups rather than turning them into merge gates.
+6. **Stop loops instead of chasing round counts.** Reaching a round count is a signal that the diagnosis or approach is failing — switch approach or escalate rather than re-running the same full review. Never ship a reachable security, permission, or data-loss bug merely because a round limit was reached.
 7. **Output is evidence.** Keep every review output file; run long reviews detached with output in the scratch root and retry if the reviewer is at capacity.
 8. **Audit the reviewer occasionally.** Write a short research note on which findings held up; tune rounds and scope from it.
 
@@ -77,9 +79,9 @@ applies only to its recorded scope and version. Extend review when later changes
 affect those conclusions, and review the combined diff when integration introduces
 behavior that individual lane reviews did not cover.
 
-## Re-review rounds resume the reviewer (owner, 2026-11-20)
+## Re-review rounds resume the reviewer (owner, 2026-11-20 & 2026-12-10)
 
-First review of a change is fresh; fix-verification rounds resume the same reviewer session (one reviewer, medium effort, fix diff only); one fresh reviewer for the final gate. Fresh reviewers every round never converge and cost the most. Rules, numbers and the stop condition: the `model-routing` skill, `guides/session-reuse.md`, section "Review loops".
+First review of a change is independent of the author; fix-verification rounds **resume the same reviewer session** (`send` back to that reviewer, fix diff + affected callers only). Do **not** spawn an extra fresh "final gate" reviewer after a clean diff re-check unless the fix introduced a new security or trust boundary. Fresh reviewers every round never converge and waste tokens. Rules, numbers and the stop condition: the `model-routing` skill, `guides/session-reuse.md`, section "Review loops".
 
 ## Equivalence tables for "behaviour unchanged" claims (owner, 2026-11-25)
 

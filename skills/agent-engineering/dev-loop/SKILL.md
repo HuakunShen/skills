@@ -37,7 +37,13 @@ Without a scheduler the pipeline runs in this session up to the next hard stop; 
 | P12 | report | `report/report.md` with screenshots (HTML optional) | Report linked to the owner |
 | P13 | close_out | Trace, decision index, START-HERE regenerated; tracker closed; worktrees cleaned | Records current |
 
-Bugs and small patches take the fast path: intake -> baseline (related decisions only) -> implement -> verify -> merge -> devlog. Enter at any stage: an owner-approved design starts at P4 or P5. Old v1 stage ids still work as aliases (`intent`, `record` -> intake, `slice` -> plan, `reflect` -> patrol). Full gates: [pipeline](guides/pipeline.md).
+**North star: save tokens, cut unnecessary ceremony, and ship verified work faster.** Choose the lightest track that matches the task's **difficulty, risk, ambiguity, and context** — do not force every task through all 14 stages:
+
+- **Tier 0 (Fast path — bugs, small UI/wiring/copy, isolated fixes):** `intake (tracker/item) -> implement + gates -> verify (screenshots for UI) -> merge`. No design doc, no separate review worker, no extra worktree.
+- **Tier 1 (Standard feature — new behavior or release polish within existing architecture & contracts):** `brief/item -> short slice/acceptance plan (when needed) -> implement + gates -> real verify (screenshots for UI) -> merge`. Skip heavy P1–P6 ceremonies unless there is genuine ambiguity or an existing-behavior conflict; batch-review only if interacting changes warrant one.
+- **Tier 2 (Full pipeline P0–P13 — new architecture/protocol, cross-module refactor, unfamiliar reference repo, or trust/security boundary):** Full baseline, `design.md`, `DEC-*.md`, focused independent review, parallel slices, verification, report and close-out. Promote a Tier 0/1 task to Tier 2 immediately if it unexpectedly touches a protected/trust boundary.
+
+Enter at any stage when inputs already exist (an owner-approved design starts at P4/P5; a ready slice plan starts at P7). Old v1 stage ids still work as aliases (`intent`, `record` -> intake, `slice` -> plan, `reflect` -> patrol). Full tracks & gates: [pipeline](guides/pipeline.md).
 
 ## Stops: ask without stopping
 

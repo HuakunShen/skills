@@ -38,6 +38,7 @@ Build, extend, port, and test coding-agent plugins.
 - `injecting-agent-behavior`: add commands, skills, agents, rules, instructions, MCPs, and context injection.
 - `building-agent-orchestration`: design background agents, delegation, and team coordination.
 - `dev-loop`: one-sentence-to-delivery pipeline (intake, research, requirements, baseline, design, review, decisions, parallel slices, verify, merge, report, close-out); requirements and one-file-per-decision records, a docs store that works in a repo, git, a synced drive or a bucket, ask-without-stopping questions, devlogs and final reports, layered config with agent memory on top.
+- `engineering-supervisor`: cross-project anti-drift & anti-slacking supervisor ("吾日三省吾身") anchored to `00-NORTH-STAR.md`, pairing a zero-token Orca `--precheck` watchdog (exit 1 healthy / exit 0 anomaly) and on-demand `--analyze`/`--report` CLI with a <=10-line daily retro and 3-piece real-completion auditor.
 - `writing-opencode-plugins`: write and review OpenCode plugins and custom tools.
 - `porting-agent-plugins-across-harnesses`: split portable core and adapters for OpenCode, Claude Code, Codex, and similar tools.
 - `testing-agent-plugins`: test plugins, skills, commands, hooks, and orchestration systems.

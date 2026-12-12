@@ -511,6 +511,86 @@ def _matches_repo_worktree(wt: Dict[str, Any], repo: Optional[str]) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _extract_linked_item_number(wt: Dict[str, Any]) -> Optional[int]:
+    for li in wt.get("linkedItems") or []:
+        if isinstance(li, dict) and isinstance(li.get("number"), int):
+            return li["number"]
+    return None
+
+
+def _collect_work_from_worktree_ps(
+    bot: str,
+    repo: Optional[str],
+    target_envs: Sequence[str],
+    include_remote_hosts: bool,
+    runner: CommandRunner,
+    timeout: float,
+) -> Tuple[Optional[List[Dict[str, Any]]], Dict[str, Any]]:
+    """Fallback cross-bot worker view via `orca worktree ps` (excludes botHome)."""
+    raw_rows: List[Dict[str, Any]] = []
+    ps_res = runner(["orca", "worktree", "ps", "--since", "7d", "--json"], timeout, None)
+    if not ps_res.ok:
+        return None, {"status": "UNKNOWN", "detail": ps_res.error or f"exit {ps_res.returncode}"}
+
+    payload, err = _unwrap_orca_json(ps_res.stdout)
+    if err is not None or not isinstance(payload, dict):
+        return None, {"status": "UNKNOWN", "detail": err or "unexpected worktree ps shape"}
+    for row in payload.get("worktrees") or []:
+        if isinstance(row, dict):
+            raw_rows.append(row)
+
+    if include_remote_hosts and target_envs:
+        remote_timeout = min(timeout, 8.0)
+        for env_name in target_envs:
+            r_res = runner(
+                ["orca", "worktree", "ps", "--environment", env_name, "--since", "7d", "--json"],
+                remote_timeout,
+                None,
+            )
+            if not r_res.ok:
+                continue
+            r_payload, r_err = _unwrap_orca_json(r_res.stdout)
+            if r_err is None and isinstance(r_payload, dict):
+                for row in r_payload.get("worktrees") or []:
+                    if isinstance(row, dict):
+                        row.setdefault("_environment", env_name)
+                        raw_rows.append(row)
+
+    seen: Set[Tuple[str, str]] = set()
+    workers: List[Dict[str, Any]] = []
+    for row in raw_rows:
+        if row.get("botHome"):
+            continue
+        row_bot = str(row.get("bot") or "")
+        matches_bot = bool(bot and row_bot == bot)
+        matches_repo = bool(repo and _matches_repo_worktree(row, repo))
+        if not (matches_bot or (not row_bot and matches_repo)):
+            continue
+        host_label = str(row.get("_environment") or row.get("hostId") or "local")
+        wt_key = (host_label, str(row.get("worktreeId") or row.get("path") or ""))
+        if wt_key in seen:
+            continue
+        seen.add(wt_key)
+
+        linked_item = _extract_linked_item_number(row)
+        agents = [a for a in (row.get("agents") or []) if isinstance(a, dict)]
+        for ag in agents:
+            ag_state = str(ag.get("state") or "").lower()
+            if ag_state not in LIVE_WORKER_STATES:
+                continue
+            workers.append({
+                "dispatchId": str(ag.get("orcaSessionId") or row.get("worktreeInstanceId") or ""),
+                "title": str(ag.get("taskTitle") or ag.get("displayName") or row.get("displayName") or ""),
+                "state": ag_state,
+                "server": host_label,
+                "workspace": str(row.get("path") or ""),
+                "startedAt": ag.get("stateStartedAt") or ag.get("updatedAt") or row.get("lastActivityAt"),
+                "item": linked_item,
+            })
+
+    return workers, {"status": "OK", "detail": f"{len(workers)} live workers via worktree ps fallback"}
+
+
 def _collect_orca_items_paginated(
     bot: str,
     extra_args: Sequence[str],
@@ -681,6 +761,15 @@ def collect_project_snapshot(
             if remote_notes:
                 wt_status["remote_hosts"] = remote_notes
             sources["orca_worktrees"] = wt_status
+
+            # Cross-bot fallback when `orca bot work list --bot <other-bot>` is rejected by Orca
+            if bot and snapshot["work"] is None:
+                ps_workers, ps_status = _collect_work_from_worktree_ps(
+                    bot, repo, target_envs, include_remote_hosts, runner, timeout
+                )
+                if ps_workers is not None:
+                    snapshot["work"] = ps_workers
+                    sources["orca_work"] = ps_status
 
     # 4. GitHub PRs (open + merged)
     if repo:
@@ -1024,13 +1113,40 @@ def evaluate_project(
                 continue
             links = item.get("links") or []
             dispatches = [l for l in links if isinstance(l, dict) and l.get("kind") == "dispatch"]
-            dispatch_count = len(dispatches)
-            review_dispatches = [
+            total_dispatches = len(dispatches)
+            total_review_dispatches = [
                 d for d in dispatches if REVIEW_DISPATCH_RE.search(str(d.get("title") or ""))
+            ]
+
+            # Filter dispatches by active churn window when timestamps exist, so long-running
+            # multi-slice epics or stale idle items don't alert permanently on lifetime totals.
+            dispatch_pairs = [
+                (d, parse_timestamp(d.get("startedAt") or d.get("settledAt"))) for d in dispatches
+            ]
+            has_timestamps = any(ts is not None for _, ts in dispatch_pairs)
+            if has_timestamps:
+                recent_dispatches = [
+                    d
+                    for d, ts in dispatch_pairs
+                    if ts is not None and (hours_since(ts, now_dt) or 0.0) <= churn_window_h
+                ]
+            else:
+                recent_dispatches = dispatches
+
+            dispatch_count = len(recent_dispatches)
+            review_dispatches = [
+                d for d in recent_dispatches if REVIEW_DISPATCH_RE.search(str(d.get("title") or ""))
             ]
             review_rounds = len(review_dispatches)
 
-            # Also check review rounds from open GitHub PRs linked to this item
+            latest_dispatch_ts = max((ts for _, ts in dispatch_pairs if ts is not None), default=None)
+            dispatch_age = hours_since(latest_dispatch_ts, now_dt)
+            recent_activity = (not has_timestamps) or (
+                dispatch_age is not None and dispatch_age <= churn_window_h
+            )
+
+            # Check decisive review rounds on linked open PRs only when item is actively churning
+            pr_review_rounds = 0
             if isinstance(open_prs, list):
                 linked_pr_nums = {
                     int(l["pr"]["number"])
@@ -1048,24 +1164,26 @@ def evaluate_project(
                             if isinstance(r, dict)
                             and str(r.get("state") or "").upper() in ("CHANGES_REQUESTED", "APPROVED")
                         ]
-                        review_rounds = max(review_rounds, len(decisive))
+                        pr_review_rounds = max(pr_review_rounds, len(decisive))
 
-            # Avoid waking the supervisor forever on dormant historical waiting/needs_you items:
-            # fire red-line churn if item is in_progress OR had a dispatch within churn_active_window_hours.
-            latest_dispatch_ts: Optional[dt.datetime] = None
-            for d in dispatches:
-                dts = parse_timestamp(d.get("startedAt") or d.get("settledAt"))
-                if dts is not None and (latest_dispatch_ts is None or dts > latest_dispatch_ts):
-                    latest_dispatch_ts = dts
-            dispatch_age = hours_since(latest_dispatch_ts, now_dt)
-            is_actively_churning = status == "in_progress" or (
-                dispatch_age is not None and dispatch_age <= churn_window_h
+            if status == "in_progress" and recent_activity:
+                review_rounds = max(review_rounds, pr_review_rounds)
+
+            lifetime_exceeds = (
+                total_dispatches > max_dispatches
+                or max(len(total_review_dispatches), pr_review_rounds) > max_reviews
             )
+            # Items already paused in waiting/needs_you never wake Layer 1 --precheck; track as dormant.
+            if status != "in_progress":
+                if lifetime_exceeds:
+                    dormant_high_churn_count += 1
+                continue
 
             exceeds_dispatches = dispatch_count > max_dispatches
             exceeds_reviews = review_rounds > max_reviews
-            if (exceeds_dispatches or exceeds_reviews) and not is_actively_churning:
-                dormant_high_churn_count += 1
+            if not (exceeds_dispatches or exceeds_reviews):
+                if lifetime_exceeds:
+                    dormant_high_churn_count += 1
                 continue
 
             if exceeds_dispatches:
@@ -1074,6 +1192,7 @@ def evaluate_project(
                     "title": item.get("title"),
                     "status": status,
                     "dispatches": dispatch_count,
+                    "total_dispatches": total_dispatches,
                 })
             if exceeds_reviews:
                 runaway_review_hits.append({
@@ -1259,6 +1378,8 @@ def evaluate_project(
         title = str(w.get("title") or "")
         workspace = str(w.get("workspace") or "")
         linked_num = dispatch_to_item.get(disp_id)
+        if linked_num is None and isinstance(w.get("item"), int):
+            linked_num = w["item"]
         linked_item_title = ""
         if linked_num is not None and linked_num in open_item_by_num:
             linked_item_title = str(open_item_by_num[linked_num].get("title") or "")

@@ -338,6 +338,47 @@ class ThresholdTriggerTests(unittest.TestCase):
         self.assertEqual(ev_dormant["anomaly_count"], 0)
         self.assertEqual(ev_dormant["metrics"]["dormant_high_churn_items_count"], 1)
 
+        # Recently paused needs_you/waiting item (even if last dispatch was 4h ago) + long-running
+        # multi-slice epic (12 total dispatches, only 2 within 48h) -> MUST NOT wake Layer 1
+        snap["open_items"].extend([
+            {
+                "number": 78,
+                "title": "Recently paused needs_you item",
+                "status": "needs_you",
+                "updatedAt": epoch_ms_hours_ago(4),
+                "links": [
+                    {
+                        "kind": "dispatch",
+                        "ref": f"ctx_ny_{i}",
+                        "title": "Hydrogen review round" if i < 5 else "work",
+                        "state": "completed",
+                        "startedAt": epoch_ms_hours_ago(4 + i),
+                    }
+                    for i in range(12)
+                ],
+            },
+            {
+                "number": 79,
+                "title": "Long-running multi-slice epic",
+                "status": "in_progress",
+                "updatedAt": epoch_ms_hours_ago(2),
+                "lastActivityAt": epoch_ms_hours_ago(2),
+                "links": [
+                    {
+                        "kind": "dispatch",
+                        "ref": f"ctx_epic_{i}",
+                        "title": "Hydrogen review" if i >= 8 else f"Slice {i}",
+                        "state": "completed",
+                        "startedAt": epoch_ms_hours_ago(2 + i * 24),
+                    }
+                    for i in range(12)
+                ],
+            },
+        ])
+        ev_windowed = precheck.evaluate_project(self.anchor, snap, now=NOW)
+        self.assertEqual(ev_windowed["anomaly_count"], 0)
+        self.assertEqual(ev_windowed["metrics"]["dormant_high_churn_items_count"], 3)
+
         # Active in_progress item with 9 dispatches & 4 review dispatches -> MUST trigger both
         snap["open_items"].append(
             {
@@ -568,6 +609,65 @@ class GracefulDegradationAndGitGuardTests(unittest.TestCase):
         proj = json.loads(out)["projects"][0]
         self.assertEqual(proj["data_sources"]["orca_worktrees"]["status"], "OK")
         self.assertIn("UNKNOWN", proj["data_sources"]["orca_worktrees"]["remote_hosts"]["ufo"])
+
+    def test_cross_bot_work_fallback_uses_worktree_ps(self) -> None:
+        anchor_path = self.root / "00-NORTH-STAR.md"
+        anchor_path.write_text(SAMPLE_NORTH_STAR, encoding="utf-8")
+
+        def mock_runner(argv, timeout, cwd):
+            cmd = " ".join(argv)
+            if "bot item list" in cmd:
+                return precheck.CommandResult(True, 0, json.dumps({"ok": True, "result": {"items": [], "counts": {}}}), "")
+            if "bot work list" in cmd:
+                return precheck.CommandResult(
+                    True, 0, json.dumps({"ok": False, "error": {"code": "invalid_argument", "message": "A bot can reach only its own work."}}), ""
+                )
+            if "worktree list" in cmd:
+                return precheck.CommandResult(True, 0, json.dumps({"ok": True, "result": {"worktrees": []}}), "")
+            if "worktree ps" in cmd:
+                payload = {
+                    "ok": True,
+                    "result": {
+                        "worktrees": [
+                            {
+                                "bot": "Demo Dev",
+                                "botHome": True,
+                                "status": "working",
+                                "path": "/bots/demo-dev",
+                                "agents": [{"state": "working", "taskTitle": "Home chat"}],
+                            },
+                            {
+                                "bot": "Demo Dev",
+                                "botHome": False,
+                                "worktreeInstanceId": "wt-1",
+                                "hostId": "local",
+                                "status": "working",
+                                "path": "/ws/demo/item10",
+                                "linkedItems": [{"number": 10}],
+                                "agents": [
+                                    {
+                                        "orcaSessionId": "sess-1",
+                                        "state": "working",
+                                        "taskTitle": "Build P0 feature",
+                                        "stateStartedAt": epoch_ms_hours_ago(1),
+                                    }
+                                ],
+                            },
+                        ]
+                    },
+                }
+                return precheck.CommandResult(True, 0, json.dumps(payload), "")
+            if "gh pr list" in cmd:
+                return precheck.CommandResult(True, 0, "[]", "")
+            return precheck.CommandResult(False, 1, "", "", "unexpected")
+
+        code, out, _ = precheck.run_cli(["--analyze", "--json", str(anchor_path), "--now", NOW_ISO], runner=mock_runner)
+        self.assertEqual(code, 0)
+        proj = json.loads(out)["projects"][0]
+        self.assertEqual(proj["data_sources"]["orca_work"]["status"], "OK")
+        self.assertIn("worktree ps fallback", proj["data_sources"]["orca_work"]["detail"])
+        self.assertEqual(proj["metrics"]["live_workers_count"], 1)
+        self.assertEqual(proj["metrics"]["p0_live_workers_count"], 1)
 
     def test_composition_root_bloat_against_real_temp_git_repo(self) -> None:
         repo = self.root / "repo"
